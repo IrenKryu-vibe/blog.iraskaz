@@ -4,6 +4,11 @@ import markdown
 
 POSTS_DIR = "posts"
 OUT_DIR = "_site"
+CATALOGS = {
+    "traffic": {"name": "Трафик и продажи", "path": "traffic_sales", "channel": "https://t.me/traffic_sales"},
+    "mentoring": {"name": "Личное развитие", "path": "lichny-brend", "channel": "https://t.me/IraSkaZ_case"},
+    "money": {"name": "Деньги", "path": "denga", "channel": "https://t.me/ganesha_dengi_bot"}
+}
 
 TEMPLATE = """<!DOCTYPE html>
 <html lang="ru">
@@ -75,7 +80,7 @@ TEMPLATE = """<!DOCTYPE html>
     <a href="/" class="brand">IraSkaZ | Журнал</a>
     <nav>
       <a href="https://iraskaz.ru/">Основной сайт</a> &nbsp;·&nbsp;
-      <a href="https://t.me/IraSkaZ_present">Telegram</a>
+      <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a>
     </nav>
   </header>
   <main>
@@ -86,6 +91,9 @@ TEMPLATE = """<!DOCTYPE html>
     <span>
       <a href="https://iraskaz.ru/">iraskaz.ru</a> ·
       <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a> ·
+      <a href="https://t.me/traffic_sales">Трафик и продажи</a> ·
+      <a href="https://t.me/IraSkaZ_case">Кейсы и разборы</a> ·
+      <a href="https://t.me/ganesha_dengi_bot">Ganesha: Деньги</a> ·
       <a href="mailto:hello@iraskaz.ru">hello@iraskaz.ru</a>
     </span>
   </footer>
@@ -94,7 +102,7 @@ TEMPLATE = """<!DOCTYPE html>
 """
 
 def parse_frontmatter(text):
-    meta = {"title": "Без названия", "date": "", "description": ""}
+    meta = {"title": "Без названия", "date": "", "description": "", "category": ""}
     body = text
     match = re.match(r"^---\s*\n(.*?)\n---\s*\n(.*)$", text, re.S)
     if match:
@@ -124,8 +132,9 @@ def build():
               <div class="meta">{meta['date']}</div>
               {html_body}
               <div class="cta-box">
-                <strong>Продолжить знакомство:</strong><br>
-                Программы, диагностика и метод «ХАРАШО» — на <a href="https://iraskaz.ru/">iraskaz.ru</a> и в канале <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a>.
+                <strong>Что дальше?</strong><br>
+                {f'<a href="{CATALOGS[meta.get("category", "")]["channel"]}">Перейти в канал «{CATALOGS[meta.get("category", "")]["name"]}»</a><br>' if meta.get("category") else ''}
+                Программы, диагностика и метод «ХАРАШО» — на <a href="https://iraskaz.ru/">iraskaz.ru</a>.
               </div>
             </article>
             """
@@ -134,29 +143,63 @@ def build():
                 description=meta["description"],
                 content=article_html,
             )
+            cat_key = meta.get("category", "traffic")
+            cat_path = CATALOGS.get(cat_key, CATALOGS["traffic"])["path"]
             with open(os.path.join(OUT_DIR, f"{slug}.html"), "w", encoding="utf-8") as out:
                 out.write(page)
 
-            posts.append((meta["date"], slug, meta["title"], meta["description"]))
+            posts.append((meta["date"], slug, meta["title"], meta["description"], cat_path, cat_key))
 
     posts.sort(key=lambda x: x[0], reverse=True)
     cards = []
-    for date, slug, title, desc in posts:
+    for date, slug, title, desc, cat_path, cat_key in posts:
         cards.append(f"""
         <div class="card">
-          <div class="meta">{date}</div>
+          <div class="meta">{date} · <a href="/{cat_path}.html">{CATALOGS.get(cat_path, CATALOGS['traffic'])['name']}</a></div>
           <h2><a href="/{slug}.html">{title}</a></h2>
           <p>{desc}</p>
         </div>
         """)
 
     index_content = f"<h1>Статьи и заметки</h1>\n{''.join(cards)}"
-    with open(os.path.join(OUT_DIR, "index.html"), "w", encoding="utf-8") as out:
-        out.write(TEMPLATE.format(
-            title="Блог и статьи",
-            description="Статьи Ирины Крюковой (IraSkaZ) о самости, мышлении и реализации замысла",
-            content=index_content,
-        ))
+
+    catalog_content = ""
+    for cat_key, cat_data in CATALOGS.items():
+        cat_posts = [p for p in posts if p[5] == cat_key]
+        if cat_posts:
+            cat_cards = []
+            for date, slug, title, desc, cat_path, _ in cat_posts:
+                cat_cards.append(f"""
+            <div class="card">
+              <div class="meta">{date} · <a href="/{cat_data['path']}.html">{cat_data['name']}</a></div>
+              <h2><a href="/{slug}.html">{title}</a></h2>
+              <p>{desc}</p>
+            </div>
+            """)
+            catalog_content += f"""
+      <h2>{cat_data['name']}</h2>
+      {''.join(cat_cards)}
+      """
+
+    for cat_key, cat_data in CATALOGS.items():
+        cat_posts = [p for p in posts if p[5] == cat_key]
+        if cat_posts:
+            cat_cards = []
+            for date, slug, title, desc, cat_path, _ in cat_posts:
+                cat_cards.append(f"""
+            <div class="card">
+              <div class="meta">{date}</div>
+              <h2><a href="/{slug}.html">{title}</a></h2>
+              <p>{desc}</p>
+            </div>
+            """)
+            catalog_html = f"<h1>{cat_data['name']}</h1>\n{''.join(cat_cards)}"
+            with open(os.path.join(OUT_DIR, f"{cat_data['path']}.html"), "w", encoding="utf-8") as out:
+                out.write(TEMPLATE.format(
+                    title=f"{cat_data['name']} — {cat_data['path']}",
+                    description=f"{cat_data['name']} Ирины Крюковой (IraSkaZ)",
+                    content=catalog_html,
+                ))
 
 if __name__ == "__main__":
     build()
