@@ -4,13 +4,13 @@ import markdown
 import sys
 import json
 
-POSTS_DIR = "posts"
-OUT_DIR = "_site"
+POSTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "posts")
+OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_site")
 
 CATALOGS = {
     "traffic": {"name": "Трафик и продажи", "path": "traffic_sales", "channel": "https://t.me/traffic_sales"},
     "neural": {"name": "Нейросети", "path": "neural_networks", "channel": "https://t.me/ira_neural"},
-    "neurocoaching": {"name": "Нейрокоучинг", "path": "neurocoaching", "channel": "https://t.me/ira_neurocoaching"},
+    "mentoring": {"name": "Менторство", "path": "lichny-brend", "channel": "https://t.me/IraSkaZ_case"},
     "money": {"name": "Деньги", "path": "denga", "channel": "https://t.me/ganesha_dengi_bot"}
 }
 
