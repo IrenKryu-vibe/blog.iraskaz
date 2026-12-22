@@ -4,6 +4,8 @@ import markdown
 import sys
 import json
 
+# Updated build script for blog.iraskaz
+
 POSTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "posts")
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_site")
 
