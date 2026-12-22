@@ -2,17 +2,26 @@ import os
 import re
 import markdown
 import sys
+import json
 
 POSTS_DIR = "posts"
 OUT_DIR = "_site"
+
 CATALOGS = {
     "traffic": {"name": "Трафик и продажи", "path": "traffic_sales", "channel": "https://t.me/traffic_sales"},
-    "mentoring": {"name": "Личное развитие", "path": "lichny-brend", "channel": "https://t.me/IraSkaZ_case"},
+    "neural": {"name": "Нейросети", "path": "neural_networks", "channel": "https://t.me/ira_neural"},
+    "neurocoaching": {"name": "Нейрокоучинг", "path": "neurocoaching", "channel": "https://t.me/ira_neurocoaching"},
     "money": {"name": "Деньги", "path": "denga", "channel": "https://t.me/ganesha_dengi_bot"}
 }
 
 def parse_frontmatter(text):
-    meta = {"title": "Без названия", "date": "", "description": "", "category": ""}
+    meta = {
+        "title": "Без названия",
+        "date": "",
+        "description": "",
+        "category": "",
+        "tags": []
+    }
     body = text
     match = re.match(r"^---\s*\n(.*?)\n---\s*\n(.*)$", text, re.S)
     if match:
@@ -20,371 +29,1594 @@ def parse_frontmatter(text):
         for line in raw_meta.splitlines():
             if ":" in line:
                 k, v = line.split(":", 1)
-                meta[k.strip().lower()] = v.strip().strip('"').strip("'")
+                key = k.strip().lower()
+                if key == "tags":
+                    meta[key] = [tag.strip() for tag in v.split(",")]
+                else:
+                    meta[key] = v.strip().strip('"').strip("'")
     return meta, body
+
+def generate_toc(body):
+    """Generate TOC from h2/h3 tags"""
+    lines = body.split('\n')
+    toc = []
+    current_section = None
+    current_level = 0
+    current_href = None
+
+    for i, line in enumerate(lines):
+        if line.strip().startswith('<h2'):
+            match = re.search(r'<h2[^>]*id=["\']([^"\']+)["\']>', line)
+            if match:
+                current_href = match.group(1)
+                current_section = line.replace('<h2', '').replace('</h2>', '').strip()
+                current_level = 2
+                toc.append({
+                    "text": current_section,
+                    "href": f"#{current_href}",
+                    "level": 2,
+                    "number": len(toc) + 1
+                })
+        elif line.strip().startswith('<h3'):
+            match = re.search(r'<h3[^>]*id=["\']([^"\']+)["\']>', line)
+            if match:
+                current_href = match.group(1)
+                current_section = line.replace('<h3', '').replace('</h3>', '').strip()
+                toc.append({
+                    "text": current_section,
+                    "href": f"#{current_href}",
+                    "level": 3,
+                    "number": 0
+                })
+        elif current_section and line.strip().startswith('</h'):
+            current_section = None
+            current_href = None
+
+    return toc
 
 def build():
     print("Starting build process...")
-    print(f"Posts directory: {POSTS_DIR}")
-    print(f"Output directory: {OUT_DIR}")
-    print(f"Posts directory exists: {os.path.exists(POSTS_DIR)}")
-
-    if os.path.exists(POSTS_DIR):
-        print(f"Files in posts directory: {os.listdir(POSTS_DIR)}")
 
     os.makedirs(OUT_DIR, exist_ok=True)
 
     posts = []
     if os.path.exists(POSTS_DIR):
-        print("\nProcessing posts:")
+        print(f"Files in posts directory: {os.listdir(POSTS_DIR)}")
+
         for fname in sorted(os.listdir(POSTS_DIR), reverse=True):
             if not fname.endswith(".md"):
                 continue
-            print(f"Processing: {fname}")
+
             slug = fname[:-3]
-            full_path = os.path.join(POSTS_DIR, fname)
-            print(f"Full path: {full_path}")
+            print(f"Processing: {fname}")
 
             try:
-                with open(full_path, "r", encoding="utf-8") as f:
-                    content = f.read()
-                    print(f"File content length: {len(content)}")
-
-                    meta, body = parse_frontmatter(content)
-                    print(f"Metadata: title={meta['title']}, category={meta.get('category', 'N/A')}")
-
-                    html_body = markdown.markdown(body, extensions=["extra", "tables"])
+                with open(os.path.join(POSTS_DIR, fname), "r", encoding="utf-8") as f:
+                    meta, body = parse_frontmatter(f.read())
+                    html_body = markdown.markdown(body, extensions=["extra", "tables", "toc"])
 
                     cat_key = meta.get("category", "traffic")
-                    cat_path = CATALOGS.get(cat_key, CATALOGS["traffic"])["path"]
+                    cat_data = CATALOGS.get(cat_key, CATALOGS["traffic"])
 
-                    # Write article
-                    article_html = f"""
-            <article>
-              <h1>{meta['title']}</h1>
-              <div class="meta">{meta['date']}</div>
-              {html_body}
-              <div class="cta-box">
-                <strong>Что дальше?</strong><br>
-                {f'<a href="{CATALOGS[cat_key]["channel"]}">Перейти в канал «{CATALOGS[cat_key]["name"]}»</a><br>' if cat_key else ''}
-                Программы, диагностика и метод «ХАРАШО» — на <a href="https://iraskaz.ru/">iraskaz.ru</a>.
-              </div>
-            </article>
-            """
-                    page = f"""
-<!DOCTYPE html>
+                    toc = generate_toc(body)
+
+                    html_content = f"""
+<div class="article-container">
+  <div class="article-content">
+    <h1 class="article-title">{meta['title']}</h1>
+    <div class="article-meta">
+      <span class="article-date">{meta['date']}</span>
+      <span class="article-category">{cat_data['name']}</span>
+      {f'<span class="article-tags">{" · ".join(meta.get("tags", []))}</span>' if meta.get("tags") else ''}
+    </div>
+    <div class="article-body">
+      {html_body}
+    </div>
+  </div>
+
+  <aside class="article-sidebar">
+    <div class="toc-container">
+      <h3 class="toc-title">Оглавление</h3>
+      <nav class="toc-nav">
+        {"".join([
+          f'<a href="{toc_item["href"]}" class="toc-link toc-link-{toc_item["level"]}">'
+          f'<span class="toc-number">{toc_item["number"]}</span>'
+          f'<span class="toc-text">{toc_item["text"]}</span>'
+          f'</a>'
+          for toc_item in toc
+        ]) if toc else '<p class="toc-empty">В статье пока нет оглавления</p>'}
+      </nav>
+    </div>
+
+    <div class="article-cta">
+      <div class="cta-box cta-box-gold">
+        <h3>Продолжить чтение</h3>
+        <p>Подпишитесь на канал, чтобы не пропускать новые статьи</p>
+        <a href="{cat_data['channel']}" class="cta-button">Перейти в канал</a>
+      </div>
+
+      <div class="cta-box cta-box-blue">
+        <h3>Основной сайт</h3>
+        <p>Программы, метод «ХАРАШО» и полная база знаний</p>
+        <a href="https://iraskaz.ru/" class="cta-button cta-button-white">Iraskaz.ru</a>
+      </div>
+    </div>
+  </aside>
+</div>
+"""
+
+                    page = f"""<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{meta['title']} — IraSkaZ</title>
+  <title>{meta['title']} — IraSkaZ | Журнал</title>
   <meta name="description" content="{meta['description']}">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet">
+
   <style>
     :root {{
-      --bg: #042e32;
-      --bg-card: #063d42;
-      --accent: #00f0ff;
-      --gold: #d4af37;
-      --text: #f0f7f7;
-      --muted: #9ec4c7;
+      --bg-primary: #042e32;
+      --bg-secondary: #063d42;
+      --bg-card: #08454b;
+      --accent-cyan: #00f0ff;
+      --accent-gold: #d4af37;
+      --accent-gold-light: #e8c547;
+      --text-primary: #f0f7f7;
+      --text-secondary: #9ec4c7;
+      --text-muted: #6b8d8f;
+      --font-heading: 'Playfair Display', Georgia, serif;
+      --font-body: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
     }}
-    body {{
+
+    * {{
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.7;
+      padding: 0;
+      box-sizing: border-box;
     }}
-    header, footer {{
-      max-width: 820px;
+
+    body {{
+      font-family: var(--font-body);
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.8;
+      -webkit-font-smoothing: antialiased;
+    }}
+
+    /* Header */
+    .site-header {{
+      background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+      padding: 32px 24px;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.3);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }}
+
+    .header-container {{
+      max-width: 1200px;
       margin: 0 auto;
-      padding: 24px 20px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 1px solid rgba(0, 240, 255, 0.15);
     }}
-    footer {{
-      border-bottom: none;
-      border-top: 1px solid rgba(0, 240, 255, 0.15);
-      margin-top: 60px;
+
+    .brand {{
+      font-family: var(--font-heading);
+      font-size: 28px;
+      font-weight: 600;
+      background: linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-gold-light) 50%, var(--accent-gold) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      text-decoration: none;
+      letter-spacing: 0.5px;
+    }}
+
+    .header-nav {{
+      display: flex;
+      gap: 24px;
+      align-items: center;
+    }}
+
+    .header-nav a {{
+      color: var(--text-secondary);
+      text-decoration: none;
       font-size: 14px;
-      color: var(--muted);
-      flex-wrap: wrap;
+      font-weight: 500;
+      transition: color 0.3s ease;
+    }}
+
+    .header-nav a:hover {{
+      color: var(--accent-cyan);
+    }}
+
+    /* Main */
+    .site-main {{
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 48px 24px;
+    }}
+
+    .hero {{
+      text-align: center;
+      margin-bottom: 64px;
+    }}
+
+    .hero h1 {{
+      font-family: var(--font-heading);
+      font-size: 42px;
+      font-weight: 700;
+      margin-bottom: 16px;
+      background: linear-gradient(135deg, var(--text-primary) 0%, var(--text-secondary) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }}
+
+    .hero p {{
+      font-size: 16px;
+      color: var(--text-secondary);
+      max-width: 600px;
+      margin: 0 auto;
+    }}
+
+    /* Filter */
+    .filter-container {{
+      display: flex;
+      justify-content: center;
       gap: 12px;
+      margin-bottom: 48px;
+      flex-wrap: wrap;
     }}
-    a {{ color: var(--accent); text-decoration: none; }}
-    a:hover {{ text-decoration: underline; }}
-    .brand {{ font-weight: 700; font-size: 20px; color: var(--gold); letter-spacing: 0.5px; }}
-    main {{ max-width: 820px; margin: 40px auto; padding: 0 20px; }}
-    h1 {{ color: #ffffff; font-size: 32px; line-height: 1.25; margin-bottom: 12px; }}
-    h2, h3 {{ color: var(--accent); margin-top: 32px; }}
-    .meta {{ color: var(--gold); font-size: 14px; margin-bottom: 28px; }}
-    .card {{
+
+    .filter-btn {{
+      padding: 10px 24px;
+      border: 1px solid rgba(212, 175, 55, 0.3);
+      border-radius: 24px;
       background: var(--bg-card);
-      border: 1px solid rgba(0, 240, 255, 0.2);
-      border-radius: 12px;
-      padding: 24px;
-      margin-bottom: 20px;
+      color: var(--text-secondary);
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.3s ease;
     }}
-    .card h2 {{ margin-top: 0; font-size: 22px; }}
+
+    .filter-btn:hover, .filter-btn.active {{
+      border-color: var(--accent-gold);
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.1), rgba(212, 175, 55, 0.2));
+      color: var(--accent-gold);
+    }}
+
+    /* Grid */
+    .articles-grid {{
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 24px;
+      margin-bottom: 64px;
+    }}
+
+    .article-card {{
+      background: var(--bg-secondary);
+      border: 1px solid rgba(212, 175, 55, 0.2);
+      border-radius: 16px;
+      overflow: hidden;
+      transition: all 0.4s ease;
+      cursor: pointer;
+    }}
+
+    .article-card:hover {{
+      border-color: var(--accent-gold);
+      transform: translateY(-4px);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+    }}
+
+    .card-image {{
+      height: 180px;
+      background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg-secondary) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.2);
+      position: relative;
+    }}
+
+    .card-image::after {{
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 50%;
+      background: linear-gradient(to top, var(--bg-secondary), transparent);
+    }}
+
+    .card-image-placeholder {{
+      font-size: 64px;
+      opacity: 0.3;
+    }}
+
+    .card-image-text {{
+      font-family: var(--font-heading);
+      font-size: 32px;
+      font-weight: 600;
+      color: var(--accent-gold);
+    }}
+
+    .card-content {{
+      padding: 24px;
+    }}
+
+    .card-meta {{
+      display: flex;
+      gap: 12px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: var(--accent-gold);
+    }}
+
+    .card-title {{
+      font-family: var(--font-heading);
+      font-size: 20px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      line-height: 1.4;
+    }}
+
+    .card-title a {{
+      color: var(--text-primary);
+      text-decoration: none;
+      transition: color 0.3s ease;
+    }}
+
+    .card-title a:hover {{
+      color: var(--accent-gold);
+    }}
+
+    .card-excerpt {{
+      font-size: 14px;
+      color: var(--text-secondary);
+      line-height: 1.7;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }}
+
+    /* Article Page */
+    .article-page .site-main {{
+      padding: 32px 24px;
+    }}
+
+    .article-page {{
+      min-height: 100vh;
+      background: var(--bg-primary);
+    }}
+
+    .article-page .hero {{
+      display: none;
+    }}
+
+    .article-container {{
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 32px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }}
+
+    .article-page .article-container {{
+      grid-template-columns: 3fr 1fr;
+    }}
+
+    @media (max-width: 900px) {{
+      .article-page .article-container {{
+        grid-template-columns: 1fr;
+      }}
+
+      .article-sidebar {{
+        order: -1;
+      }}
+    }}
+
+    .article-content {{
+      background: var(--bg-secondary);
+      border: 1px solid rgba(212, 175, 55, 0.2);
+      border-radius: 16px;
+      padding: 40px;
+    }}
+
+    .article-title {{
+      font-family: var(--font-heading);
+      font-size: 36px;
+      font-weight: 700;
+      margin-bottom: 24px;
+      line-height: 1.3;
+    }}
+
+    .article-meta {{
+      display: flex;
+      gap: 16px;
+      margin-bottom: 32px;
+      font-size: 14px;
+      color: var(--accent-gold);
+      flex-wrap: wrap;
+    }}
+
+    .article-meta span {{
+      padding: 6px 16px;
+      background: rgba(212, 175, 55, 0.1);
+      border-radius: 12px;
+    }}
+
+    .article-body {{
+      font-size: 18px;
+      line-height: 1.9;
+    }}
+
+    .article-body p {{
+      margin-bottom: 24px;
+    }}
+
+    .article-body h2 {{
+      font-family: var(--font-heading);
+      font-size: 28px;
+      font-weight: 600;
+      margin: 48px 0 24px 0;
+      color: var(--text-primary);
+      scroll-margin-top: 100px;
+    }}
+
+    .article-body h3 {{
+      font-family: var(--font-heading);
+      font-size: 22px;
+      font-weight: 500;
+      margin: 32px 0 20px 0;
+      color: var(--text-primary);
+      scroll-margin-top: 100px;
+    }}
+
+    .article-body h4 {{
+      font-size: 18px;
+      font-weight: 500;
+      margin: 24px 0 16px 0;
+      color: var(--accent-gold);
+    }}
+
+    .article-body ul {{
+      margin: 24px 0;
+      padding-left: 32px;
+    }}
+
+    .article-body li {{
+      margin-bottom: 12px;
+      line-height: 1.8;
+    }}
+
+    .article-body ol {{
+      margin: 24px 0;
+      padding-left: 32px;
+    }}
+
+    .article-body ol li {{
+      margin-bottom: 12px;
+      line-height: 1.8;
+    }}
+
+    /* TOC */
+    .article-sidebar {{
+      position: sticky;
+      top: 100px;
+    }}
+
+    .toc-container {{
+      background: var(--bg-card);
+      border: 1px solid rgba(212, 175, 55, 0.2);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 32px;
+    }}
+
+    .toc-title {{
+      font-family: var(--font-heading);
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 16px;
+      color: var(--accent-gold);
+    }}
+
+    .toc-nav {{
+      list-style: none;
+    }}
+
+    .toc-link {{
+      display: block;
+      padding: 6px 0;
+      font-size: 14px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      transition: all 0.3s ease;
+      border-left: 2px solid transparent;
+    }}
+
+    .toc-link:hover {{
+      color: var(--accent-gold);
+      border-left-color: var(--accent-gold);
+    }}
+
+    .toc-link-h2 {{
+      font-weight: 600;
+      font-size: 15px;
+    }}
+
+    .toc-link-h3 {{
+      padding-left: 24px;
+      font-size: 14px;
+    }}
+
+    /* CTA Boxes */
+    .article-cta {{
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }}
+
     .cta-box {{
-      margin-top: 48px;
       padding: 24px;
       border-radius: 12px;
-      background: linear-gradient(135deg, rgba(0,240,255,0.1), rgba(212,175,55,0.12));
-      border: 1px solid var(--gold);
+      text-align: center;
+    }}
+
+    .cta-box-gold {{
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.15), rgba(212, 175, 55, 0.1));
+      border: 1px solid var(--accent-gold);
+    }}
+
+    .cta-box-blue {{
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.1), rgba(0, 240, 255, 0.05));
+      border: 1px solid rgba(0, 240, 255, 0.3);
+    }}
+
+    .cta-box h3 {{
+      font-family: var(--font-heading);
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      color: var(--accent-gold);
+    }}
+
+    .cta-box p {{
+      font-size: 14px;
+      color: var(--text-secondary);
+      margin-bottom: 16px;
+    }}
+
+    .cta-button {{
+      display: inline-block;
+      padding: 12px 32px;
+      background: var(--accent-gold);
+      color: var(--bg-primary);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      border-radius: 24px;
+      transition: all 0.3s ease;
+    }}
+
+    .cta-button:hover {{
+      transform: translateY(-2px);
+      box-shadow: 0 4px 16px rgba(212, 175, 55, 0.4);
+    }}
+
+    .cta-button-white {{
+      background: var(--accent-cyan);
+      color: var(--bg-primary);
+    }}
+
+    .cta-button-white:hover {{
+      box-shadow: 0 4px 16px rgba(0, 240, 255, 0.4);
+    }}
+
+    /* Footer */
+    .site-footer {{
+      background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+      border-top: 1px solid rgba(212, 175, 55, 0.3);
+      padding: 48px 24px;
+      margin-top: 64px;
+    }}
+
+    .footer-container {{
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 32px;
+    }}
+
+    .footer-section {{
+      padding: 0 16px;
+    }}
+
+    .footer-section h4 {{
+      font-family: var(--font-heading);
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 20px;
+      color: var(--accent-gold);
+    }}
+
+    .footer-section a {{
+      display: block;
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 14px;
+      margin-bottom: 12px;
+      transition: color 0.3s ease;
+    }}
+
+    .footer-section a:hover {{
+      color: var(--accent-cyan);
+    }}
+
+    .footer-bottom {{
+      max-width: 1200px;
+      margin: 48px auto 0;
+      padding-top: 32px;
+      border-top: 1px solid rgba(212, 175, 55, 0.2);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }}
+
+    .footer-bottom span {{
+      font-size: 13px;
+      color: var(--text-muted);
+    }}
+
+    /* Responsive */
+    @media (max-width: 768px) {{
+      .hero h1 {{
+        font-size: 32px;
+      }}
+
+      .header-nav {{
+        gap: 12px;
+      }}
+
+      .header-nav a {{
+        font-size: 13px;
+      }}
+
+      .article-content {{
+        padding: 24px;
+      }}
+
+      .article-title {{
+        font-size: 28px;
+      }}
+
+      .toc-container {{
+        position: static;
+      }}
     }}
   </style>
 </head>
 <body>
-  <header>
-    <a href="/" class="brand">IraSkaZ | Журнал</a>
-    <nav>
-      <a href="https://iraskaz.ru/">Основной сайт</a> &nbsp;·&nbsp;
-      <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a>
-    </nav>
+  <header class="site-header">
+    <div class="header-container">
+      <a href="/" class="brand">IraSkaZ | Журнал</a>
+      <nav class="header-nav">
+        <a href="https://iraskaz.ru/">Iraskaz.ru</a>
+        <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a>
+      </nav>
+    </div>
   </header>
-  <main>
-    {article_html}
+
+  <main class="site-main">
+    {html_content if html_content else ""}
   </main>
-  <footer>
-    <span>© Крюкова Ирина Сергеевна (IraSkaZ / К.И.С.)</span>
-    <span>
-      <a href="https://iraskaz.ru/">iraskaz.ru</a> ·
-      <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a> ·
-      <a href="https://t.me/ganesha_dengi_bot">Ganesha: Деньги</a> ·
-      <a href="mailto:hello@iraskaz.ru">hello@iraskaz.ru</a>
-    </span>
+
+  <footer class="site-footer">
+    <div class="footer-container">
+      <div class="footer-section">
+        <h4>Направления</h4>
+        <a href="https://iraskaz.ru/">Основной сайт</a>
+        <a href="https://iraskaz.ru/traffic_sales">Трафик и продажи</a>
+        <a href="https://iraskaz.ru/lichny-brend">Личное развитие</a>
+        <a href="https://iraskaz.ru/denga">Деньги</a>
+      </div>
+
+      <div class="footer-section">
+        <h4>Документы</h4>
+        <a href="https://iraskaz.ru/oferta">Оферта</a>
+        <a href="https://iraskaz.ru/privacy_agreements">Политика конфиденциальности</a>
+        <a href="https://iraskaz.ru/personal_data_agreement">Согласие на обработку данных</a>
+      </div>
+
+      <div class="footer-section">
+        <h4>Каналы</h4>
+        <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a>
+        <a href="https://t.me/traffic_sales">Трафик и продажи</a>
+        <a href="https://t.me/IraSkaZ_case">Кейсы и разборы</a>
+        <a href="https://t.me/ganesha_dengi_bot">Ganesha: Деньги</a>
+      </div>
+
+      <div class="footer-section">
+        <h4>Контакты</h4>
+        <a href="mailto:hello@iraskaz.ru">hello@iraskaz.ru</a>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <span>© Крюкова Ирина Сергеевна (IraSkaZ / К.И.С.)</span>
+      <span>2024-2026 | Все права защищены</span>
+    </div>
   </footer>
+
+  <script>
+    // Smooth scroll for TOC links
+    document.querySelectorAll('.toc-link').forEach(link => {{
+      link.addEventListener('click', function(e) {{
+        e.preventDefault();
+        const target = document.querySelector(this.getAttribute('href'));
+        if (target) {{
+          target.scrollIntoView({{
+            behavior: 'smooth',
+            block: 'start'
+          }});
+        }}
+      }});
+    }});
+
+    // Highlight active TOC section
+    const observer = new IntersectionObserver((entries) => {{
+      entries.forEach(entry => {{
+        if (entry.isIntersecting) {{
+          document.querySelectorAll('.toc-link').forEach(link => {{
+            link.classList.remove('active');
+            if (link.getAttribute('href') === '#' + entry.target.id) {{
+              link.classList.add('active');
+            }}
+          }});
+        }}
+      }});
+    }}, {{ threshold: 0.5 }});
+
+    document.querySelectorAll('.article-body h2, .article-body h3').forEach(header => {{
+      observer.observe(header);
+    }});
+  </script>
 </body>
-</html>
-"""
+</html>"""
+
                     with open(os.path.join(OUT_DIR, f"{slug}.html"), "w", encoding="utf-8") as out:
                         out.write(page)
+
+                    posts.append({
+                        "date": meta["date"],
+                        "slug": slug,
+                        "title": meta["title"],
+                        "description": meta["description"],
+                        "cat_key": cat_key,
+                        "cat_data": cat_data
+                    })
                     print(f"  Created: {slug}.html")
 
-                    posts.append((meta["date"], slug, meta["title"], meta["description"], cat_path, cat_key))
             except Exception as e:
                 print(f"  ERROR: {e}")
+                import traceback
+                traceback.print_exc()
                 sys.exit(1)
 
-    print(f"\nTotal posts: {len(posts)}")
-
+    # Create index page with articles
     if posts:
-        posts.sort(key=lambda x: x[0], reverse=True)
+        posts.sort(key=lambda x: x["date"], reverse=True)
 
-        # Create index
-        cards = []
-        for date, slug, title, desc, cat_path, cat_key in posts:
-            cards.append(f"""
-        <div class="card">
-          <div class="meta">{date} · <a href="/{cat_path}.html">{CATALOGS.get(cat_path, CATALOGS['traffic'])['name']}</a></div>
-          <h2><a href="/{slug}.html">{title}</a></h2>
-          <p>{desc}</p>
-        </div>
-        """)
+        hero = """
+  <div class="hero">
+    <h1>Журнал IraSkaZ</h1>
+    <p>Глубокий анализ самости, мышления и пути реализации замысла</p>
+  </div>
+"""
 
-        index_content = f"<h1>Статьи и заметки</h1>\n{''.join(cards)}"
+        filter_buttons = ""
+        for cat_key, cat_data in CATALOGS.items():
+            filter_buttons += f"""
+    <button class="filter-btn" data-category="{cat_key}" onclick="filterArticles('{cat_key}')">{cat_data['name']}</button>
+  """
+
+        cards = ""
+        for post in posts:
+            cat_name = post["cat_data"]["name"]
+            cards += f"""
+  <article class="article-card">
+    <div class="card-image">
+      <span class="card-image-text">{cat_name[0]}</span>
+    </div>
+    <div class="card-content">
+      <div class="card-meta">
+        <span>{post['date']}</span>
+        <span>{cat_name}</span>
+      </div>
+      <h2 class="card-title">
+        <a href="/{post['slug']}.html">{post['title']}</a>
+      </h2>
+      <p class="card-excerpt">{post['description']}</p>
+    </div>
+  </article>
+"""
+
         index_html = f"""<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Блог и статьи — IraSkaZ</title>
+  <title>Блог и статьи — IraSkaZ | Журнал</title>
   <meta name="description" content="Статьи Ирины Крюковой (IraSkaZ) о самости, мышлении и реализации замысла">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet">
+
   <style>
     :root {{
-      --bg: #042e32;
-      --bg-card: #063d42;
-      --accent: #00f0ff;
-      --gold: #d4af37;
-      --text: #f0f7f7;
-      --muted: #9ec4c7;
+      --bg-primary: #042e32;
+      --bg-secondary: #063d42;
+      --bg-card: #08454b;
+      --accent-cyan: #00f0ff;
+      --accent-gold: #d4af37;
+      --accent-gold-light: #e8c547;
+      --text-primary: #f0f7f7;
+      --text-secondary: #9ec4c7;
+      --text-muted: #6b8d8f;
+      --font-heading: 'Playfair Display', Georgia, serif;
+      --font-body: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
     }}
-    body {{
+
+    * {{
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.7;
+      padding: 0;
+      box-sizing: border-box;
     }}
-    header, footer {{
-      max-width: 820px;
+
+    body {{
+      font-family: var(--font-body);
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.8;
+      -webkit-font-smoothing: antialiased;
+    }}
+
+    /* Header */
+    .site-header {{
+      background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+      padding: 32px 24px;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.3);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }}
+
+    .header-container {{
+      max-width: 1200px;
       margin: 0 auto;
-      padding: 24px 20px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 1px solid rgba(0, 240, 255, 0.15);
     }}
-    footer {{
-      border-bottom: none;
-      border-top: 1px solid rgba(0, 240, 255, 0.15);
-      margin-top: 60px;
+
+    .brand {{
+      font-family: var(--font-heading);
+      font-size: 28px;
+      font-weight: 600;
+      background: linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-gold-light) 50%, var(--accent-gold) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      text-decoration: none;
+      letter-spacing: 0.5px;
+    }}
+
+    .header-nav {{
+      display: flex;
+      gap: 24px;
+      align-items: center;
+    }}
+
+    .header-nav a {{
+      color: var(--text-secondary);
+      text-decoration: none;
       font-size: 14px;
-      color: var(--muted);
-      flex-wrap: wrap;
+      font-weight: 500;
+      transition: color 0.3s ease;
+    }}
+
+    .header-nav a:hover {{
+      color: var(--accent-cyan);
+    }}
+
+    /* Main */
+    .site-main {{
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 48px 24px;
+    }}
+
+    .hero {{
+      text-align: center;
+      margin-bottom: 64px;
+    }}
+
+    .hero h1 {{
+      font-family: var(--font-heading);
+      font-size: 42px;
+      font-weight: 700;
+      margin-bottom: 16px;
+      background: linear-gradient(135deg, var(--text-primary) 0%, var(--text-secondary) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }}
+
+    .hero p {{
+      font-size: 16px;
+      color: var(--text-secondary);
+      max-width: 600px;
+      margin: 0 auto;
+    }}
+
+    /* Filter */
+    .filter-container {{
+      display: flex;
+      justify-content: center;
       gap: 12px;
+      margin-bottom: 48px;
+      flex-wrap: wrap;
     }}
-    a {{ color: var(--accent); text-decoration: none; }}
-    a:hover {{ text-decoration: underline; }}
-    .brand {{ font-weight: 700; font-size: 20px; color: var(--gold); letter-spacing: 0.5px; }}
-    main {{ max-width: 820px; margin: 40px auto; padding: 0 20px; }}
-    h1 {{ color: #ffffff; font-size: 32px; line-height: 1.25; margin-bottom: 12px; }}
-    h2, h3 {{ color: var(--accent); margin-top: 32px; }}
-    .meta {{ color: var(--gold); font-size: 14px; margin-bottom: 28px; }}
-    .card {{
+
+    .filter-btn {{
+      padding: 10px 24px;
+      border: 1px solid rgba(212, 175, 55, 0.3);
+      border-radius: 24px;
       background: var(--bg-card);
-      border: 1px solid rgba(0, 240, 255, 0.2);
-      border-radius: 12px;
-      padding: 24px;
-      margin-bottom: 20px;
+      color: var(--text-secondary);
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.3s ease;
     }}
-    .card h2 {{ margin-top: 0; font-size: 22px; }}
-    .cta-box {{
-      margin-top: 48px;
+
+    .filter-btn:hover, .filter-btn.active {{
+      border-color: var(--accent-gold);
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.1), rgba(212, 175, 55, 0.2));
+      color: var(--accent-gold);
+    }}
+
+    /* Grid */
+    .articles-grid {{
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 24px;
+      margin-bottom: 64px;
+    }}
+
+    .article-card {{
+      background: var(--bg-secondary);
+      border: 1px solid rgba(212, 175, 55, 0.2);
+      border-radius: 16px;
+      overflow: hidden;
+      transition: all 0.4s ease;
+      cursor: pointer;
+    }}
+
+    .article-card:hover {{
+      border-color: var(--accent-gold);
+      transform: translateY(-4px);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+    }}
+
+    .card-image {{
+      height: 180px;
+      background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg-secondary) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.2);
+      position: relative;
+    }}
+
+    .card-image::after {{
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 50%;
+      background: linear-gradient(to top, var(--bg-secondary), transparent);
+    }}
+
+    .card-image-placeholder {{
+      font-size: 64px;
+      opacity: 0.3;
+    }}
+
+    .card-image-text {{
+      font-family: var(--font-heading);
+      font-size: 32px;
+      font-weight: 600;
+      color: var(--accent-gold);
+    }}
+
+    .card-content {{
       padding: 24px;
-      border-radius: 12px;
-      background: linear-gradient(135deg, rgba(0,240,255,0.1), rgba(212,175,55,0.12));
-      border: 1px solid var(--gold);
+    }}
+
+    .card-meta {{
+      display: flex;
+      gap: 12px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: var(--accent-gold);
+    }}
+
+    .card-title {{
+      font-family: var(--font-heading);
+      font-size: 20px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      line-height: 1.4;
+    }}
+
+    .card-title a {{
+      color: var(--text-primary);
+      text-decoration: none;
+      transition: color 0.3s ease;
+    }}
+
+    .card-title a:hover {{
+      color: var(--accent-gold);
+    }}
+
+    .card-excerpt {{
+      font-size: 14px;
+      color: var(--text-secondary);
+      line-height: 1.7;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }}
+
+    /* Footer */
+    .site-footer {{
+      background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+      border-top: 1px solid rgba(212, 175, 55, 0.3);
+      padding: 48px 24px;
+      margin-top: 64px;
+    }}
+
+    .footer-container {{
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 32px;
+    }}
+
+    .footer-section {{
+      padding: 0 16px;
+    }}
+
+    .footer-section h4 {{
+      font-family: var(--font-heading);
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 20px;
+      color: var(--accent-gold);
+    }}
+
+    .footer-section a {{
+      display: block;
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 14px;
+      margin-bottom: 12px;
+      transition: color 0.3s ease;
+    }}
+
+    .footer-section a:hover {{
+      color: var(--accent-cyan);
+    }}
+
+    .footer-bottom {{
+      max-width: 1200px;
+      margin: 48px auto 0;
+      padding-top: 32px;
+      border-top: 1px solid rgba(212, 175, 55, 0.2);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }}
+
+    .footer-bottom span {{
+      font-size: 13px;
+      color: var(--text-muted);
+    }}
+
+    /* Responsive */
+    @media (max-width: 768px) {{
+      .hero h1 {{
+        font-size: 32px;
+      }}
+
+      .header-nav {{
+        gap: 12px;
+      }}
+
+      .header-nav a {{
+        font-size: 13px;
+      }}
+
+      .article-content {{
+        padding: 24px;
+      }}
+
+      .article-title {{
+        font-size: 28px;
+      }}
+
+      .toc-container {{
+        position: static;
+      }}
     }}
   </style>
 </head>
 <body>
-  <header>
-    <a href="/" class="brand">IraSkaZ | Журнал</a>
-    <nav>
-      <a href="https://iraskaz.ru/">Основной сайт</a> &nbsp;·&nbsp;
-      <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a>
-    </nav>
+  <header class="site-header">
+    <div class="header-container">
+      <a href="/" class="brand">IraSkaZ | Журнал</a>
+      <nav class="header-nav">
+        <a href="https://iraskaz.ru/">Iraskaz.ru</a>
+        <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a>
+      </nav>
+    </div>
   </header>
-  <main>
-    {index_content}
+
+  <main class="site-main">
+    {hero}
+
+    <div class="filter-container">
+      <button class="filter-btn active" data-category="all" onclick="filterArticles('all')">Все статьи</button>
+      {filter_buttons}
+    </div>
+
+    <div class="articles-grid">
+      {cards}
+    </div>
   </main>
-  <footer>
-    <span>© Крюкова Ирина Сергеевна (IraSkaZ / К.И.С.)</span>
-    <span>
-      <a href="https://iraskaz.ru/">iraskaz.ru</a> ·
-      <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a> ·
-      <a href="https://t.me/ganesha_dengi_bot">Ganesha: Деньги</a> ·
-      <a href="mailto:hello@iraskaz.ru">hello@iraskaz.ru</a>
-    </span>
+
+  <footer class="site-footer">
+    <div class="footer-container">
+      <div class="footer-section">
+        <h4>Направления</h4>
+        <a href="https://iraskaz.ru/">Основной сайт</a>
+        <a href="https://iraskaz.ru/traffic_sales">Трафик и продажи</a>
+        <a href="https://iraskaz.ru/lichny-brend">Личное развитие</a>
+        <a href="https://iraskaz.ru/denga">Деньги</a>
+      </div>
+
+      <div class="footer-section">
+        <h4>Документы</h4>
+        <a href="https://iraskaz.ru/oferta">Оферта</a>
+        <a href="https://iraskaz.ru/privacy_agreements">Политика конфиденциальности</a>
+        <a href="https://iraskaz.ru/personal_data_agreement">Согласие на обработку данных</a>
+      </div>
+
+      <div class="footer-section">
+        <h4>Каналы</h4>
+        <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a>
+        <a href="https://t.me/traffic_sales">Трафик и продажи</a>
+        <a href="https://t.me/IraSkaZ_case">Кейсы и разборы</a>
+        <a href="https://t.me/ganesha_dengi_bot">Ganesha: Деньги</a>
+      </div>
+
+      <div class="footer-section">
+        <h4>Контакты</h4>
+        <a href="mailto:hello@iraskaz.ru">hello@iraskaz.ru</a>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <span>© Крюкова Ирина Сергеевна (IraSkaZ / К.И.С.)</span>
+      <span>2024-2026 | Все права защищены</span>
+    </div>
   </footer>
+
+  <script>
+    function filterArticles(category) {{
+      document.querySelectorAll('.filter-btn').forEach(btn => {{
+        btn.classList.remove('active');
+        if (btn.dataset.category === category) {{
+          btn.classList.add('active');
+        }}
+      }});
+
+      document.querySelectorAll('.article-card').forEach(card => {{
+        if (category === 'all' || card.dataset.category === category) {{
+          card.style.display = 'block';
+        }} else {{
+          card.style.display = 'none';
+        }}
+      }});
+    }}
+  </script>
 </body>
-</html>
-"""
+</html>"""
+
         with open(os.path.join(OUT_DIR, "index.html"), "w", encoding="utf-8") as out:
             out.write(index_html)
         print("Created: index.html")
+    else:
+        print("No posts found!")
 
-        # Create category pages
-        for cat_key, cat_data in CATALOGS.items():
-            cat_posts = [p for p in posts if p[5] == cat_key]
-            if cat_posts:
-                cat_cards = []
-                for date, slug, title, desc, cat_path, _ in cat_posts:
-                    cat_cards.append(f"""
-            <div class="card">
-              <div class="meta">{date}</div>
-              <h2><a href="/{slug}.html">{title}</a></h2>
-              <p>{desc}</p>
-            </div>
-            """)
-                catalog_html = f"<h1>{cat_data['name']}</h1>\n{''.join(cat_cards)}"
-                catalog_page = f"""<!DOCTYPE html>
+    # Create category pages
+    for cat_key, cat_data in CATALOGS.items():
+        cat_posts = [p for p in posts if p["cat_key"] == cat_key]
+        if cat_posts:
+            cat_cards = ""
+            for post in cat_posts:
+                cat_cards += f"""
+  <article class="article-card">
+    <div class="card-image">
+      <span class="card-image-text">{cat_data['name'][0]}</span>
+    </div>
+    <div class="card-content">
+      <div class="card-meta">
+        <span>{post['date']}</span>
+      </div>
+      <h2 class="card-title">
+        <a href="/{post['slug']}.html">{post['title']}</a>
+      </h2>
+      <p class="card-excerpt">{post['description']}</p>
+    </div>
+  </article>
+"""
+
+            cat_html = f"""<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{cat_data['name']} — {cat_data['path']} — IraSkaZ</title>
+  <title>{cat_data['name']} — {cat_data['path']} — IraSkaZ | Журнал</title>
   <meta name="description" content="{cat_data['name']} Ирины Крюковой (IraSkaZ)">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet">
+
   <style>
     :root {{
-      --bg: #042e32;
-      --bg-card: #063d42;
-      --accent: #00f0ff;
-      --gold: #d4af37;
-      --text: #f0f7f7;
-      --muted: #9ec4c7;
+      --bg-primary: #042e32;
+      --bg-secondary: #063d42;
+      --bg-card: #08454b;
+      --accent-cyan: #00f0ff;
+      --accent-gold: #d4af37;
+      --accent-gold-light: #e8c547;
+      --text-primary: #f0f7f7;
+      --text-secondary: #9ec4c7;
+      --text-muted: #6b8d8f;
+      --font-heading: 'Playfair Display', Georgia, serif;
+      --font-body: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
     }}
-    body {{
+
+    * {{
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.7;
+      padding: 0;
+      box-sizing: border-box;
     }}
-    header, footer {{
-      max-width: 820px;
+
+    body {{
+      font-family: var(--font-body);
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.8;
+      -webkit-font-smoothing: antialiased;
+    }}
+
+    .site-header {{
+      background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+      padding: 32px 24px;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.3);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }}
+
+    .header-container {{
+      max-width: 1200px;
       margin: 0 auto;
-      padding: 24px 20px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 1px solid rgba(0, 240, 255, 0.15);
     }}
-    footer {{
-      border-bottom: none;
-      border-top: 1px solid rgba(0, 240, 255, 0.15);
-      margin-top: 60px;
+
+    .brand {{
+      font-family: var(--font-heading);
+      font-size: 28px;
+      font-weight: 600;
+      background: linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-gold-light) 50%, var(--accent-gold) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      text-decoration: none;
+      letter-spacing: 0.5px;
+    }}
+
+    .header-nav {{
+      display: flex;
+      gap: 24px;
+      align-items: center;
+    }}
+
+    .header-nav a {{
+      color: var(--text-secondary);
+      text-decoration: none;
       font-size: 14px;
-      color: var(--muted);
-      flex-wrap: wrap;
+      font-weight: 500;
+      transition: color 0.3s ease;
+    }}
+
+    .header-nav a:hover {{
+      color: var(--accent-cyan);
+    }}
+
+    .site-main {{
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 48px 24px;
+    }}
+
+    .hero {{
+      text-align: center;
+      margin-bottom: 48px;
+    }}
+
+    .hero h1 {{
+      font-family: var(--font-heading);
+      font-size: 36px;
+      font-weight: 700;
+      margin-bottom: 16px;
+      background: linear-gradient(135deg, var(--text-primary) 0%, var(--text-secondary) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }}
+
+    .hero p {{
+      font-size: 16px;
+      color: var(--text-secondary);
+      max-width: 600px;
+      margin: 0 auto;
+    }}
+
+    .articles-grid {{
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 24px;
+    }}
+
+    .article-card {{
+      background: var(--bg-secondary);
+      border: 1px solid rgba(212, 175, 55, 0.2);
+      border-radius: 16px;
+      overflow: hidden;
+      transition: all 0.4s ease;
+      cursor: pointer;
+    }}
+
+    .article-card:hover {{
+      border-color: var(--accent-gold);
+      transform: translateY(-4px);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+    }}
+
+    .card-image {{
+      height: 180px;
+      background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg-secondary) 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.2);
+      position: relative;
+    }}
+
+    .card-image::after {{
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 50%;
+      background: linear-gradient(to top, var(--bg-secondary), transparent);
+    }}
+
+    .card-image-text {{
+      font-family: var(--font-heading);
+      font-size: 32px;
+      font-weight: 600;
+      color: var(--accent-gold);
+    }}
+
+    .card-content {{
+      padding: 24px;
+    }}
+
+    .card-meta {{
+      display: flex;
       gap: 12px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: var(--accent-gold);
     }}
-    a {{ color: var(--accent); text-decoration: none; }}
-    a:hover {{ text-decoration: underline; }}
-    .brand {{ font-weight: 700; font-size: 20px; color: var(--gold); letter-spacing: 0.5px; }}
-    main {{ max-width: 820px; margin: 40px auto; padding: 0 20px; }}
-    h1 {{ color: #ffffff; font-size: 32px; line-height: 1.25; margin-bottom: 12px; }}
-    h2, h3 {{ color: var(--accent); margin-top: 32px; }}
-    .meta {{ color: var(--gold); font-size: 14px; margin-bottom: 28px; }}
-    .card {{
-      background: var(--bg-card);
-      border: 1px solid rgba(0, 240, 255, 0.2);
-      border-radius: 12px;
-      padding: 24px;
+
+    .card-title {{
+      font-family: var(--font-heading);
+      font-size: 20px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      line-height: 1.4;
+    }}
+
+    .card-title a {{
+      color: var(--text-primary);
+      text-decoration: none;
+      transition: color 0.3s ease;
+    }}
+
+    .card-title a:hover {{
+      color: var(--accent-gold);
+    }}
+
+    .card-excerpt {{
+      font-size: 14px;
+      color: var(--text-secondary);
+      line-height: 1.7;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }}
+
+    .site-footer {{
+      background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+      border-top: 1px solid rgba(212, 175, 55, 0.3);
+      padding: 48px 24px;
+      margin-top: 64px;
+    }}
+
+    .footer-container {{
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 32px;
+    }}
+
+    .footer-section {{
+      padding: 0 16px;
+    }}
+
+    .footer-section h4 {{
+      font-family: var(--font-heading);
+      font-size: 16px;
+      font-weight: 600;
       margin-bottom: 20px;
+      color: var(--accent-gold);
     }}
-    .card h2 {{ margin-top: 0; font-size: 22px; }}
-    .cta-box {{
-      margin-top: 48px;
-      padding: 24px;
-      border-radius: 12px;
-      background: linear-gradient(135deg, rgba(0,240,255,0.1), rgba(212,175,55,0.12));
-      border: 1px solid var(--gold);
+
+    .footer-section a {{
+      display: block;
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 14px;
+      margin-bottom: 12px;
+      transition: color 0.3s ease;
+    }}
+
+    .footer-section a:hover {{
+      color: var(--accent-cyan);
+    }}
+
+    .footer-bottom {{
+      max-width: 1200px;
+      margin: 48px auto 0;
+      padding-top: 32px;
+      border-top: 1px solid rgba(212, 175, 55, 0.2);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }}
+
+    .footer-bottom span {{
+      font-size: 13px;
+      color: var(--text-muted);
+    }}
+
+    @media (max-width: 768px) {{
+      .hero h1 {{
+        font-size: 28px;
+      }}
     }}
   </style>
 </head>
 <body>
-  <header>
-    <a href="/" class="brand">IraSkaZ | Журнал</a>
-    <nav>
-      <a href="https://iraskaz.ru/">Основной сайт</a> &nbsp;·&nbsp;
-      <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a>
-    </nav>
+  <header class="site-header">
+    <div class="header-container">
+      <a href="/" class="brand">IraSkaZ | Журнал</a>
+      <nav class="header-nav">
+        <a href="https://iraskaz.ru/">Iraskaz.ru</a>
+        <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a>
+      </nav>
+    </div>
   </header>
-  <main>
-    {catalog_html}
+
+  <main class="site-main">
+    <div class="hero">
+      <h1>{cat_data['name']}</h1>
+      <p>Статьи по теме {cat_data['name']}</p>
+    </div>
+
+    <div class="articles-grid">
+      {cat_cards}
+    </div>
   </main>
-  <footer>
-    <span>© Крюкова Ирина Сергеевна (IraSkaZ / К.И.С.)</span>
-    <span>
-      <a href="https://iraskaz.ru/">iraskaz.ru</a> ·
-      <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a> ·
-      <a href="https://t.me/ganesha_dengi_bot">Ganesha: Деньги</a> ·
-      <a href="mailto:hello@iraskaz.ru">hello@iraskaz.ru</a>
-    </span>
+
+  <footer class="site-footer">
+    <div class="footer-container">
+      <div class="footer-section">
+        <h4>Направления</h4>
+        <a href="https://iraskaz.ru/">Основной сайт</a>
+        <a href="https://iraskaz.ru/traffic_sales">Трафик и продажи</a>
+        <a href="https://iraskaz.ru/lichny-brend">Личное развитие</a>
+        <a href="https://iraskaz.ru/denga">Деньги</a>
+      </div>
+
+      <div class="footer-section">
+        <h4>Документы</h4>
+        <a href="https://iraskaz.ru/oferta">Оферта</a>
+        <a href="https://iraskaz.ru/privacy_agreements">Политика конфиденциальности</a>
+        <a href="https://iraskaz.ru/personal_data_agreement">Согласие на обработку данных</a>
+      </div>
+
+      <div class="footer-section">
+        <h4>Каналы</h4>
+        <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a>
+        <a href="https://t.me/traffic_sales">Трафик и продажи</a>
+        <a href="https://t.me/IraSkaZ_case">Кейсы и разборы</a>
+        <a href="https://t.me/ganesha_dengi_bot">Ganesha: Деньги</a>
+      </div>
+
+      <div class="footer-section">
+        <h4>Контакты</h4>
+        <a href="mailto:hello@iraskaz.ru">hello@iraskaz.ru</a>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <span>© Крюкова Ирина Сергеевна (IraSkaZ / К.И.С.)</span>
+      <span>2024-2026 | Все права защищены</span>
+    </div>
   </footer>
 </body>
-</html>
-"""
-                with open(os.path.join(OUT_DIR, f"{cat_data['path']}.html"), "w", encoding="utf-8") as out:
-                    out.write(catalog_page)
-                print(f"Created: {cat_data['path']}.html")
-    else:
-        print("No posts found!")
+</html>"""
+
+            with open(os.path.join(OUT_DIR, f"{cat_data['path']}.html"), "w", encoding="utf-8") as out:
+                out.write(cat_html)
+            print(f"Created: {cat_data['path']}.html")
 
     print("\nBuild completed successfully!")
 
