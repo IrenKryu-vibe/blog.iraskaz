@@ -35,11 +35,7 @@ jobs:
           pip install -r requirements.txt
       - name: Build site
         run: python build.py
-      - name: Upload Dzen export
-        uses: actions/upload-artifact@v4
-        with:
-          name: dzen-export
-          path: _dzen
+
       - uses: actions/configure-pages@v5
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
