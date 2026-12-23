@@ -51,7 +51,7 @@ def generate_toc(body):
             match = re.search(r'<h2[^>]*id=["\']([^"\']+)["\']>', line)
             if match:
                 current_href = match.group(1)
-                current_section = line.replace('<h2', '').replace('</h2>', '').strip()
+                current_section = re.sub(r'<[^>]+>', '', line).strip()
                 current_level = 2
                 toc.append({
                     "text": current_section,
@@ -63,7 +63,7 @@ def generate_toc(body):
             match = re.search(r'<h3[^>]*id=["\']([^"\']+)["\']>', line)
             if match:
                 current_href = match.group(1)
-                current_section = line.replace('<h3', '').replace('</h3>', '').strip()
+                current_section = re.sub(r'<[^>]+>', '', line).strip()
                 toc.append({
                     "text": current_section,
                     "href": f"#{current_href}",
@@ -108,7 +108,7 @@ def build():
                     cat_key = meta.get("category", "traffic")
                     cat_data = CATALOGS.get(cat_key, CATALOGS["traffic"])
 
-                    toc = generate_toc(body)
+                    toc = generate_toc(html_body)
 
                     html_content = f"""
 <div class="article-container">
@@ -140,9 +140,10 @@ def build():
 
     <div class="article-cta">
       <div class="cta-box cta-box-gold">
-        <h3>Продолжить чтение</h3>
-        <p>Подпишитесь на канал, чтобы не пропускать новые статьи</p>
-        <a href="{cat_data['channel']}" class="cta-button">Перейти в канал</a>
+        <h3>Состояние и состоятельность</h3>
+        <p>Пройдите тест или выберите настрой «Состояние и состоятельность»</p>
+        <a href="{cat_data['channel']}" class="cta-button">Открыть тест и настрой</a>
+        <a href="https://iraskaz.ru/denga" class="cta-button">Территория Денег</a>
       </div>
 
       <div class="cta-box cta-box-blue">
@@ -161,7 +162,14 @@ def build():
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{meta['title']} — IraSkaZ | Журнал</title>
-  <meta name="description" content="{meta['description']}">
+  <meta name="description" content="{__import__('html').escape(meta['description'], quote=True)}">
+  <meta property="og:title" content="{__import__('html').escape(meta['title'], quote=True)}">
+  <meta property="og:description" content="{__import__('html').escape(meta['description'], quote=True)}">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://blog.iraskaz.ru/{slug}.html">
+  <meta name="twitter:card" content="summary">
+  <meta name="author" content="Крюкова Ирина Сергеевна">
+  <link rel="canonical" href="https://blog.iraskaz.ru/{slug}.html">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -218,7 +226,7 @@ def build():
       font-family: var(--font-heading);
       font-size: 28px;
       font-weight: 600;
-      background: linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-gold-light) 50%, var(--accent-gold) 100%);
+      background: repeating-linear-gradient(115deg, rgba(255,255,255,.24) 0 1px, transparent 1px 4px), linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-gold-light) 50%, var(--accent-gold) 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text;
@@ -302,7 +310,7 @@ def build():
     /* Grid */
     .articles-grid {{
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
       gap: 24px;
       margin-bottom: 64px;
     }}
@@ -324,7 +332,7 @@ def build():
 
     .card-image {{
       height: 180px;
-      background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg-secondary) 100%);
+      background: radial-gradient(circle at 72% 25%, rgba(0,240,255,.32), transparent 30%), radial-gradient(circle at 28% 75%, rgba(212,175,55,.48), transparent 35%), repeating-linear-gradient(135deg, transparent 0 8px, rgba(255,255,255,.045) 9px 10px), linear-gradient(135deg, #103e45, #113c38 50%, #51432d);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -749,9 +757,7 @@ def build():
       <div class="footer-section">
         <h4>Каналы</h4>
         <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a>
-        <a href="https://t.me/traffic_sales">Трафик и продажи</a>
-        <a href="https://t.me/IraSkaZ_case">Кейсы и разборы</a>
-        <a href="https://t.me/ganesha_dengi_bot">Ganesha: Деньги</a>
+        <a href="https://t.me/ganesha_dengi_bot">Тест и настрой «Состояние и состоятельность»</a>
       </div>
 
       <div class="footer-section">
@@ -761,8 +767,8 @@ def build():
     </div>
 
     <div class="footer-bottom">
-      <span>© Крюкова Ирина Сергеевна (IraSkaZ / К.И.С.)</span>
-      <span>2024-2026 | Все права защищены</span>
+      <span>© Крюкова Ирина Сергеевна<br>K.I.S. ~ Ira SkaZ</span>
+      <span>2003-2026 | Все права защищены</span>
     </div>
   </footer>
 
@@ -828,7 +834,7 @@ def build():
         hero = """
   <div class="hero">
     <h1>Журнал IraSkaZ</h1>
-    <p>Глубокий анализ самости, мышления и пути реализации замысла</p>
+    <p>ХАРАшо: единство тела, дела, денег и отношений с Богом. Автор метода и клуба — Ирина Крюкова.</p>
   </div>
 """
 
@@ -842,9 +848,9 @@ def build():
         for post in posts:
             cat_name = post["cat_data"]["name"]
             cards += f"""
-  <article class="article-card">
-    <div class="card-image">
-      <span class="card-image-text">{cat_name[0]}</span>
+  <article class="article-card" data-category="{post['cat_key']}">
+    <div class="card-image" aria-hidden="true">
+      <span class="card-image-text">{cat_name}</span>
     </div>
     <div class="card-content">
       <div class="card-meta">
@@ -922,7 +928,7 @@ def build():
       font-family: var(--font-heading);
       font-size: 28px;
       font-weight: 600;
-      background: linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-gold-light) 50%, var(--accent-gold) 100%);
+      background: repeating-linear-gradient(115deg, rgba(255,255,255,.24) 0 1px, transparent 1px 4px), linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-gold-light) 50%, var(--accent-gold) 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text;
@@ -1006,7 +1012,7 @@ def build():
     /* Grid */
     .articles-grid {{
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
       gap: 24px;
       margin-bottom: 64px;
     }}
@@ -1028,7 +1034,7 @@ def build():
 
     .card-image {{
       height: 180px;
-      background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg-secondary) 100%);
+      background: radial-gradient(circle at 72% 25%, rgba(0,240,255,.32), transparent 30%), radial-gradient(circle at 28% 75%, rgba(212,175,55,.48), transparent 35%), repeating-linear-gradient(135deg, transparent 0 8px, rgba(255,255,255,.045) 9px 10px), linear-gradient(135deg, #103e45, #113c38 50%, #51432d);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1228,9 +1234,7 @@ def build():
       <div class="footer-section">
         <h4>Каналы</h4>
         <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a>
-        <a href="https://t.me/traffic_sales">Трафик и продажи</a>
-        <a href="https://t.me/IraSkaZ_case">Кейсы и разборы</a>
-        <a href="https://t.me/ganesha_dengi_bot">Ganesha: Деньги</a>
+        <a href="https://t.me/ganesha_dengi_bot">Тест и настрой «Состояние и состоятельность»</a>
       </div>
 
       <div class="footer-section">
@@ -1240,8 +1244,8 @@ def build():
     </div>
 
     <div class="footer-bottom">
-      <span>© Крюкова Ирина Сергеевна (IraSkaZ / К.И.С.)</span>
-      <span>2024-2026 | Все права защищены</span>
+      <span>© Крюкова Ирина Сергеевна<br>K.I.S. ~ Ira SkaZ</span>
+      <span>2003-2026 | Все права защищены</span>
     </div>
   </footer>
 
@@ -1357,7 +1361,7 @@ def build():
       font-family: var(--font-heading);
       font-size: 28px;
       font-weight: 600;
-      background: linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-gold-light) 50%, var(--accent-gold) 100%);
+      background: repeating-linear-gradient(115deg, rgba(255,255,255,.24) 0 1px, transparent 1px 4px), linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-gold-light) 50%, var(--accent-gold) 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text;
@@ -1413,7 +1417,7 @@ def build():
 
     .articles-grid {{
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
       gap: 24px;
     }}
 
@@ -1434,7 +1438,7 @@ def build():
 
     .card-image {{
       height: 180px;
-      background: linear-gradient(135deg, var(--bg-card) 0%, var(--bg-secondary) 100%);
+      background: radial-gradient(circle at 72% 25%, rgba(0,240,255,.32), transparent 30%), radial-gradient(circle at 28% 75%, rgba(212,175,55,.48), transparent 35%), repeating-linear-gradient(135deg, transparent 0 8px, rgba(255,255,255,.045) 9px 10px), linear-gradient(135deg, #103e45, #113c38 50%, #51432d);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1605,9 +1609,7 @@ def build():
       <div class="footer-section">
         <h4>Каналы</h4>
         <a href="https://t.me/IraSkaZ_present">Реализация Замысла</a>
-        <a href="https://t.me/traffic_sales">Трафик и продажи</a>
-        <a href="https://t.me/IraSkaZ_case">Кейсы и разборы</a>
-        <a href="https://t.me/ganesha_dengi_bot">Ganesha: Деньги</a>
+        <a href="https://t.me/ganesha_dengi_bot">Тест и настрой «Состояние и состоятельность»</a>
       </div>
 
       <div class="footer-section">
@@ -1617,8 +1619,8 @@ def build():
     </div>
 
     <div class="footer-bottom">
-      <span>© Крюкова Ирина Сергеевна (IraSkaZ / К.И.С.)</span>
-      <span>2024-2026 | Все права защищены</span>
+      <span>© Крюкова Ирина Сергеевна<br>K.I.S. ~ Ira SkaZ</span>
+      <span>2003-2026 | Все права защищены</span>
     </div>
   </footer>
 </body>
