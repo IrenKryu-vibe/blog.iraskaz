@@ -1,9 +1,14 @@
+import json
 import os
 import re
-import markdown
 import sys
+from io import BytesIO
 from pathlib import Path
 from shutil import copyfile
+from urllib.request import Request, urlopen
+
+import markdown
+from PIL import Image, ImageOps
 
 # Updated build script for blog.iraskaz
 
@@ -79,6 +84,63 @@ def generate_toc(body):
 
     return toc
 
+def prepare_covers(slugs, out_dir):
+    sources = json.loads((COVERS_DIR / "sources.json").read_text(encoding="utf-8"))
+    if sources["provider"] != "Pexels" or sources["license"] != "https://www.pexels.com/license/":
+        raise ValueError("Unexpected cover provider or license")
+    output = Path(out_dir) / "assets" / "covers"
+    output.mkdir(parents=True, exist_ok=True)
+    manifest = {}
+    seen_photos = set()
+    seen_images = set()
+
+    for slug in slugs:
+        photo = sources["photos"].get(slug)
+        if type(photo) is not int or photo <= 0 or photo in seen_photos:
+            raise ValueError(f"Missing, invalid or duplicate Pexels photo ID: {slug}")
+        seen_photos.add(photo)
+        local = COVERS_DIR / f"{slug}.jpg"
+        existing = local.exists()
+        if existing:
+            data = local.read_bytes()
+        else:
+            url = f"https://images.pexels.com/photos/{photo}/pexels-photo-{photo}.jpeg?auto=compress&cs=tinysrgb&w=1200"
+            request = Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            limit = 8 * 1024 * 1024
+            with urlopen(request, timeout=20) as response:
+                data = response.read(limit + 1)
+            if len(data) > limit:
+                raise ValueError(f"Cover download exceeds size limit: {slug}")
+
+        try:
+            with Image.open(BytesIO(data), formats=["JPEG"]) as image:
+                image.load()
+                if min(image.size) < 300:
+                    raise ValueError("image too small")
+                if not existing:
+                    buffer = BytesIO()
+                    ImageOps.fit(ImageOps.exif_transpose(image).convert("RGB"), (1200, 600),
+                                 Image.Resampling.LANCZOS).save(buffer, "JPEG", quality=84,
+                                                                optimize=True, progressive=True)
+                    data = buffer.getvalue()
+        except (OSError, ValueError) as error:
+            raise ValueError(f"Invalid JPEG cover: {local.name}") from error
+        if data in seen_images:
+            raise ValueError(f"Duplicate cover file: {local.name}")
+        seen_images.add(data)
+        if not existing:
+            # Exclusive creation also protects a cover added while the download was running.
+            with local.open("xb") as file:
+                file.write(data)
+        copyfile(local, output / local.name)
+        manifest[f"/assets/covers/{local.name}"] = {
+            "source": f"https://www.pexels.com/photo/{photo}/",
+            "license": sources["license"],
+        }
+
+    (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
 def build():
     print("Starting build process...")
 
@@ -91,8 +153,7 @@ def build():
         # Preserve the catalog order for navigation without publishing drafts.
         approved = [name for name in sorted(os.listdir(POSTS_DIR), reverse=True)
                     if re.fullmatch(r"(?:0[1-9]|1[0-4])-[a-z0-9-]+\.md", name)]
-        output_covers = Path(OUT_DIR) / "assets" / "covers"
-        output_covers.mkdir(parents=True, exist_ok=True)
+        prepare_covers((name[:-3] for name in approved), OUT_DIR)
         for position, fname in enumerate(approved):
             previous_slug = approved[position - 1][:-3] if position else None
             next_slug = approved[position + 1][:-3] if position + 1 < len(approved) else None
@@ -122,9 +183,7 @@ def build():
                         )
                     html_body = markdown.markdown(body, extensions=["extra", "tables", "toc"])
 
-                    cover_name = f"{slug}.jpg"
-                    copyfile(COVERS_DIR / cover_name, output_covers / cover_name)
-                    cover_url = f"/assets/covers/{cover_name}"
+                    cover_url = f"/assets/covers/{slug}.jpg"
 
                     toc = generate_toc(html_body)
                     if cat_key == "traffic":
