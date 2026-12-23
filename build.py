@@ -104,6 +104,17 @@ def build():
                         meta["description"] = inner_meta["meta_description"]
                     meta["category"] = "money"
                     body = re.sub(r"^# [^\n]+\n+", "", body, count=1)
+                    # Replace outdated price-bearing invitations with the current funnel.
+                    body = re.sub(
+                        r"(?ms)^## Приглашение\s*\n.*?(?=^## |^\*[^\n]+\*\s*$|\Z)",
+                        "## Приглашение\n\n"
+                        "Узнали в этом сценарии себя? На игре «Территория Денег» "
+                        "можно бережно исследовать своё отношение к деньгам и заметить привычные сценарии.\n\n"
+                        "[Узнать об игре и форматах](https://iraskaz.ru/denga) · "
+                        "[Написать в Telegram слово «ДЕНЬГА»](https://t.me/m/v1xQykjKZTVi) — "
+                        "Ирина подскажет подходящий формат и актуальные условия.\n\n",
+                        body,
+                    )
                     html_body = markdown.markdown(body, extensions=["extra", "tables", "toc"])
 
                     cat_key = meta.get("category", "traffic")
