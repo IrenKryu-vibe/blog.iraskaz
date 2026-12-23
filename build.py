@@ -96,6 +96,13 @@ def build():
             try:
                 with open(os.path.join(POSTS_DIR, fname), "r", encoding="utf-8") as f:
                     meta, body = parse_frontmatter(f.read())
+                    inner_meta, body = parse_frontmatter(body.lstrip())
+                    if inner_meta.get("seo_title"):
+                        meta["title"] = inner_meta["seo_title"]
+                    if inner_meta.get("meta_description"):
+                        meta["description"] = inner_meta["meta_description"]
+                    meta["category"] = "money"
+                    body = re.sub(r"^# [^\n]+\n+", "", body, count=1)
                     html_body = markdown.markdown(body, extensions=["extra", "tables", "toc"])
 
                     cat_key = meta.get("category", "traffic")

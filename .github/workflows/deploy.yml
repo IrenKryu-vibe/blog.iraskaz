@@ -30,8 +30,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Build site
-        run: python build.py
+      - name: Build site from a clean output directory
+        run: |
+          python -c "import shutil; shutil.rmtree('_site', ignore_errors=True)"
+          python build.py
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
