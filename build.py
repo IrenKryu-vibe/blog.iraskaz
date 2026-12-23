@@ -2,12 +2,15 @@ import os
 import re
 import markdown
 import sys
-import json
+from pathlib import Path
+from shutil import copyfile
 
 # Updated build script for blog.iraskaz
 
 POSTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "posts")
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_site")
+COVERS_DIR = Path(__file__).resolve().parent / "assets" / "covers"
+REDIRECTS = {"14-конверсия-в-продажи": "14-konversiya-v-prodazhi"}
 
 CATALOGS = {
     "traffic": {"name": "Трафик и продажи", "path": "traffic_sales", "channel": "https://t.me/IraSkaZ_present"},
@@ -33,7 +36,7 @@ def parse_frontmatter(text):
                 k, v = line.split(":", 1)
                 key = k.strip().lower()
                 if key == "tags":
-                    meta[key] = [tag.strip() for tag in v.split(",")]
+                    meta[key] = [tag.strip() for tag in v.strip().removeprefix("[").removesuffix("]").split(",") if tag.strip()]
                 else:
                     meta[key] = v.strip().strip('"').strip("'")
     return meta, body
@@ -87,7 +90,9 @@ def build():
 
         # Preserve the catalog order for navigation without publishing drafts.
         approved = [name for name in sorted(os.listdir(POSTS_DIR), reverse=True)
-                    if re.fullmatch(r"(?:0[1-9]|1[01])-[a-z0-9-]+\.md", name)]
+                    if re.fullmatch(r"(?:0[1-9]|1[0-4])-[a-z0-9-]+\.md", name)]
+        output_covers = Path(OUT_DIR) / "assets" / "covers"
+        output_covers.mkdir(parents=True, exist_ok=True)
         for position, fname in enumerate(approved):
             previous_slug = approved[position - 1][:-3] if position else None
             next_slug = approved[position + 1][:-3] if position + 1 < len(approved) else None
@@ -98,29 +103,39 @@ def build():
                 with open(os.path.join(POSTS_DIR, fname), "r", encoding="utf-8") as f:
                     meta, body = parse_frontmatter(f.read())
                     inner_meta, body = parse_frontmatter(body.lstrip())
-                    if inner_meta.get("seo_title"):
-                        meta["title"] = inner_meta["seo_title"]
-                    if inner_meta.get("meta_description"):
-                        meta["description"] = inner_meta["meta_description"]
-                    meta["category"] = "money"
+                    for field, seo_field in (("title", "seo_title"), ("description", "meta_description")):
+                        meta[field] = inner_meta.get(seo_field) or meta.get(seo_field) or meta[field]
+                    cat_key = meta["category"] if meta["category"] in CATALOGS else "money"
+                    cat_data = CATALOGS[cat_key]
                     body = re.sub(r"^# [^\n]+\n+", "", body, count=1)
                     # Replace outdated price-bearing invitations with the current funnel.
-                    body = re.sub(
-                        r"(?ms)^## Приглашение\s*\n.*?(?=^## |^\*[^\n]+\*\s*$|\Z)",
-                        "## Приглашение\n\n"
-                        "Узнали в этом сценарии себя? На игре «Территория Денег» "
-                        "можно бережно исследовать своё отношение к деньгам и заметить привычные сценарии.\n\n"
-                        "[Узнать об игре и форматах](https://iraskaz.ru/denga) · "
-                        "[Написать в Telegram слово «ДЕНЬГА»](https://t.me/m/v1xQykjKZTVi) — "
-                        "Ирина подскажет подходящий формат и актуальные условия.\n\n",
-                        body,
-                    )
+                    if cat_key == "money":
+                        body = re.sub(
+                            r"(?ms)^## Приглашение\s*\n.*?(?=^## |^\*[^\n]+\*\s*$|\Z)",
+                            "## Приглашение\n\n"
+                            "Узнали в этом сценарии себя? На игре «Территория Денег» "
+                            "можно бережно исследовать своё отношение к деньгам и заметить привычные сценарии.\n\n"
+                            "[Узнать об игре и форматах](https://iraskaz.ru/denga) · "
+                            "[Написать в Telegram слово «ДЕНЬГА»](https://t.me/m/v1xQykjKZTVi) — "
+                            "Ирина подскажет подходящий формат и актуальные условия.\n\n",
+                            body,
+                        )
                     html_body = markdown.markdown(body, extensions=["extra", "tables", "toc"])
 
-                    cat_key = meta.get("category", "traffic")
-                    cat_data = CATALOGS.get(cat_key, CATALOGS["traffic"])
+                    cover_name = f"{slug}.jpg"
+                    copyfile(COVERS_DIR / cover_name, output_covers / cover_name)
+                    cover_url = f"/assets/covers/{cover_name}"
 
                     toc = generate_toc(html_body)
+                    if cat_key == "traffic":
+                        sidebar_cta = """<h3>Трафик и продажи</h3>
+        <p>Узнайте подробнее о форматах работы</p>
+        <a href="https://iraskaz.ru/traffic_sales" class="cta-button">Трафик и продажи</a>"""
+                    else:
+                        sidebar_cta = f"""<h3>Состояние и состоятельность</h3>
+        <p>Пройдите тест или выберите настрой «Состояние и состоятельность»</p>
+        <a href="{cat_data['channel']}" class="cta-button">Открыть тест и настрой</a>
+        <a href="https://iraskaz.ru/denga" class="cta-button">Территория Денег</a>"""
 
                     html_content = f"""
 <div class="article-top"><a href="/">← Все статьи</a></div>
@@ -132,6 +147,7 @@ def build():
       <span class="article-category">{cat_data['name']}</span>
       {f'<span class="article-tags">{" · ".join(meta.get("tags", []))}</span>' if meta.get("tags") else ''}
     </div>
+    <img class="article-cover" src="{cover_url}" alt="">
     <div class="article-body">
       {html_body}
     </div>
@@ -158,10 +174,7 @@ def build():
 
     <div class="article-cta">
       <div class="cta-box cta-box-gold">
-        <h3>Состояние и состоятельность</h3>
-        <p>Пройдите тест или выберите настрой «Состояние и состоятельность»</p>
-        <a href="{cat_data['channel']}" class="cta-button">Открыть тест и настрой</a>
-        <a href="https://iraskaz.ru/denga" class="cta-button">Территория Денег</a>
+        {sidebar_cta}
       </div>
 
       <div class="cta-box cta-box-blue">
@@ -185,7 +198,8 @@ def build():
   <meta property="og:description" content="{__import__('html').escape(meta['description'], quote=True)}">
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://blog.iraskaz.ru/{slug}.html">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://blog.iraskaz.ru{cover_url}">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="author" content="Крюкова Ирина Сергеевна">
   <link rel="canonical" href="https://blog.iraskaz.ru/{slug}.html">
 
@@ -492,6 +506,15 @@ def build():
       padding: 6px 16px;
       background: rgba(212, 175, 55, 0.1);
       border-radius: 12px;
+    }}
+
+    .article-cover {{
+      display: block;
+      width: 100%;
+      aspect-ratio: 2 / 1;
+      object-fit: cover;
+      border-radius: 12px;
+      margin-bottom: 32px;
     }}
 
     .article-body {{
@@ -840,6 +863,7 @@ def build():
                     posts.append({
                         "date": meta["date"],
                         "slug": slug,
+                        "cover_url": cover_url,
                         "title": meta["title"],
                         "description": meta["description"],
                         "cat_key": cat_key,
@@ -852,6 +876,16 @@ def build():
                 import traceback
                 traceback.print_exc()
                 sys.exit(1)
+
+    for old_slug, target in REDIRECTS.items():
+        if any(post["slug"] == target for post in posts):
+            (Path(OUT_DIR) / f"{old_slug}.html").write_text(
+                f'<!doctype html><html lang="ru"><meta charset="utf-8">'
+                f'<link rel="canonical" href="https://blog.iraskaz.ru/{target}.html">'
+                f'<meta http-equiv="refresh" content="0; url=/{target}.html">'
+                f'<title>Статья переехала</title><a href="/{target}.html">Открыть статью</a></html>',
+                encoding="utf-8",
+            )
 
     # Create index page with articles
     if posts:
@@ -876,13 +910,7 @@ def build():
             cards += f"""
   <article class="article-card" data-category="{post['cat_key']}">
     <div class="card-image" aria-hidden="true">
-      <svg viewBox="0 0 400 180" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" role="presentation">
-        <circle cx="200" cy="90" r="72" fill="none" stroke="#dfbd70" stroke-width="1" opacity=".5"/>
-        <circle cx="200" cy="90" r="54" fill="#042e32" fill-opacity=".45" stroke="#dfbd70" stroke-width="1.5"/>
-        <path d="M140 112 Q200 42 260 112 M152 124 Q200 69 248 124 M165 135 Q200 95 235 135" fill="none" stroke="#d8b25d" stroke-width="2" opacity=".85"/>
-        <path d="M200 29 L206 55 L230 61 L206 67 L200 92 L194 67 L170 61 L194 55 Z" fill="#f1d58e"/>
-        <circle cx="110" cy="52" r="3" fill="#5ee6de"/><circle cx="293" cy="121" r="4" fill="#d9bd79"/>
-      </svg>
+      <img src="{post['cover_url']}" alt="" loading="lazy">
     </div>
     <div class="card-content">
       <div class="card-meta">
@@ -1076,7 +1104,7 @@ def build():
       position: relative;
     }}
 
-    .card-image svg {{ width: 100%; height: 100%; display: block; }}
+    .card-image img {{ width: 100%; height: 100%; object-fit: cover; display: block; }}
     .card-read {{ display: inline-block; margin-top: 18px; color: var(--accent-gold-light); text-decoration: none; font-weight: 600; }}
     .card-read::after {{ content: ''; position: absolute; inset: 0; }}
     .article-card:focus-within {{ outline: 2px solid var(--accent-cyan); outline-offset: 3px; }}
@@ -1322,8 +1350,8 @@ def build():
             for post in cat_posts:
                 cat_cards += f"""
   <article class="article-card">
-    <div class="card-image">
-      <span class="card-image-text">{cat_data['name'][0]}</span>
+    <div class="card-image" aria-hidden="true">
+      <img src="{post['cover_url']}" alt="" loading="lazy">
     </div>
     <div class="card-content">
       <div class="card-meta">
@@ -1486,7 +1514,7 @@ def build():
       position: relative;
     }}
 
-    .card-image svg {{ width: 100%; height: 100%; display: block; }}
+    .card-image img {{ width: 100%; height: 100%; object-fit: cover; display: block; }}
     .card-read {{ display: inline-block; margin-top: 18px; color: var(--accent-gold-light); text-decoration: none; font-weight: 600; }}
     .card-read::after {{ content: ''; position: absolute; inset: 0; }}
     .article-card:focus-within {{ outline: 2px solid var(--accent-cyan); outline-offset: 3px; }}

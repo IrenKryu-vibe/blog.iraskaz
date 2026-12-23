@@ -1,0 +1,17 @@
+Cover photos from Pexels (https://www.pexels.com/license/).
+Images are stored locally so the site builds without contacting a photo service.
+
+01-stekliannyi-potolok-virus-nishchety.jpg https://www.pexels.com/photo/210679/
+02-denezhnaya-bulimiya-yama.jpg https://www.pexels.com/photo/4386158/
+03-zasluzhit-pravo-shater-pravdy.jpg https://www.pexels.com/photo/3771118/
+04-rodovaya-loyalnost-dom-predkov.jpg https://www.pexels.com/photo/106399/
+05-strah-proyavlennosti.jpg https://www.pexels.com/photo/3184465/
+06-giperotvetstvennost-podarok.jpg https://www.pexels.com/photo/3760067/
+07-vechnyi-student-akademiya-finansov.jpg https://www.pexels.com/photo/256541/
+08-otlozhennaya-zhizn-blagoslovenie.jpg https://www.pexels.com/photo/1156684/
+09-toksichnye-kredity.jpg https://www.pexels.com/photo/164527/
+10-strah-zavisti-denezhnye-novosti.jpg https://www.pexels.com/photo/518543/
+11-razryv-golovy-i-deistviya-20-80.jpg https://www.pexels.com/photo/3184325/
+12-traffic-and-sales-strategy.jpg https://www.pexels.com/photo/3184292/
+13-content-that-converts.jpg https://www.pexels.com/photo/733857/
+14-konversiya-v-prodazhi.jpg https://www.pexels.com/photo/669615/
