@@ -85,11 +85,12 @@ def build():
     if os.path.exists(POSTS_DIR):
         print(f"Files in posts directory: {os.listdir(POSTS_DIR)}")
 
-        for fname in sorted(os.listdir(POSTS_DIR), reverse=True):
-            # Only the explicitly approved 01-11 article series is public.
-            if not re.fullmatch(r"(?:0[1-9]|1[01])-[a-z0-9-]+\.md", fname):
-                continue
-
+        # Preserve the catalog order for navigation without publishing drafts.
+        approved = [name for name in sorted(os.listdir(POSTS_DIR), reverse=True)
+                    if re.fullmatch(r"(?:0[1-9]|1[01])-[a-z0-9-]+\.md", name)]
+        for position, fname in enumerate(approved):
+            previous_slug = approved[position - 1][:-3] if position else None
+            next_slug = approved[position + 1][:-3] if position + 1 < len(approved) else None
             slug = fname[:-3]
             print(f"Processing: {fname}")
 
@@ -111,6 +112,7 @@ def build():
                     toc = generate_toc(html_body)
 
                     html_content = f"""
+<div class="article-top"><a href="/">← Все статьи</a></div>
 <div class="article-container">
   <div class="article-content">
     <h1 class="article-title">{meta['title']}</h1>
@@ -122,6 +124,11 @@ def build():
     <div class="article-body">
       {html_body}
     </div>
+    <nav class="article-navigation" aria-label="Навигация по статьям">
+      {f'<a href="/{previous_slug}.html">← Предыдущая</a>' if previous_slug else ''}
+      <a href="/">К списку статей</a>
+      {f'<a href="/{next_slug}.html">Следующая →</a>' if next_slug else ''}
+    </nav>
   </div>
 
   <aside class="article-sidebar">
@@ -316,6 +323,7 @@ def build():
     }}
 
     .article-card {{
+      position: relative;
       background: var(--bg-secondary);
       border: 1px solid rgba(212, 175, 55, 0.2);
       border-radius: 16px;
@@ -340,6 +348,10 @@ def build():
       position: relative;
     }}
 
+    .card-image svg {{ width: 100%; height: 100%; display: block; }}
+    .card-read {{ display: inline-block; margin-top: 18px; color: var(--accent-gold-light); text-decoration: none; font-weight: 600; }}
+    .card-read::after {{ content: ''; position: absolute; inset: 0; }}
+    .article-card:focus-within {{ outline: 2px solid var(--accent-cyan); outline-offset: 3px; }}
     .card-image::after {{
       content: '';
       position: absolute;
@@ -424,12 +436,15 @@ def build():
       margin: 0 auto;
     }}
 
-    .article-page .article-container {{
-      grid-template-columns: 3fr 1fr;
+    .article-container {{
+      grid-template-columns: minmax(0, 3fr) minmax(220px, 1fr);
     }}
+    .article-top {{ max-width: 1200px; margin: 0 auto 20px; }}
+    .article-top a, .article-navigation a {{ color: var(--accent-gold-light); text-decoration: none; }}
+    .article-navigation {{ display: flex; flex-wrap: wrap; gap: 20px; justify-content: space-between; margin-top: 40px; padding-top: 24px; border-top: 1px solid rgba(212,175,55,.3); }}
 
     @media (max-width: 900px) {{
-      .article-page .article-container {{
+      .article-container {{
         grid-template-columns: 1fr;
       }}
 
@@ -850,7 +865,13 @@ def build():
             cards += f"""
   <article class="article-card" data-category="{post['cat_key']}">
     <div class="card-image" aria-hidden="true">
-      <span class="card-image-text">{cat_name}</span>
+      <svg viewBox="0 0 400 180" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" role="presentation">
+        <circle cx="200" cy="90" r="72" fill="none" stroke="#dfbd70" stroke-width="1" opacity=".5"/>
+        <circle cx="200" cy="90" r="54" fill="#042e32" fill-opacity=".45" stroke="#dfbd70" stroke-width="1.5"/>
+        <path d="M140 112 Q200 42 260 112 M152 124 Q200 69 248 124 M165 135 Q200 95 235 135" fill="none" stroke="#d8b25d" stroke-width="2" opacity=".85"/>
+        <path d="M200 29 L206 55 L230 61 L206 67 L200 92 L194 67 L170 61 L194 55 Z" fill="#f1d58e"/>
+        <circle cx="110" cy="52" r="3" fill="#5ee6de"/><circle cx="293" cy="121" r="4" fill="#d9bd79"/>
+      </svg>
     </div>
     <div class="card-content">
       <div class="card-meta">
@@ -861,6 +882,7 @@ def build():
         <a href="/{post['slug']}.html">{post['title']}</a>
       </h2>
       <p class="card-excerpt">{post['description']}</p>
+      <a class="card-read" href="/{post['slug']}.html" aria-label="Читать: {__import__('html').escape(post['title'], quote=True)}">Читать далее →</a>
     </div>
   </article>
 """
@@ -1018,6 +1040,7 @@ def build():
     }}
 
     .article-card {{
+      position: relative;
       background: var(--bg-secondary);
       border: 1px solid rgba(212, 175, 55, 0.2);
       border-radius: 16px;
@@ -1042,6 +1065,10 @@ def build():
       position: relative;
     }}
 
+    .card-image svg {{ width: 100%; height: 100%; display: block; }}
+    .card-read {{ display: inline-block; margin-top: 18px; color: var(--accent-gold-light); text-decoration: none; font-weight: 600; }}
+    .card-read::after {{ content: ''; position: absolute; inset: 0; }}
+    .article-card:focus-within {{ outline: 2px solid var(--accent-cyan); outline-offset: 3px; }}
     .card-image::after {{
       content: '';
       position: absolute;
@@ -1295,6 +1322,7 @@ def build():
         <a href="/{post['slug']}.html">{post['title']}</a>
       </h2>
       <p class="card-excerpt">{post['description']}</p>
+      <a class="card-read" href="/{post['slug']}.html" aria-label="Читать: {__import__('html').escape(post['title'], quote=True)}">Читать далее →</a>
     </div>
   </article>
 """
@@ -1422,6 +1450,7 @@ def build():
     }}
 
     .article-card {{
+      position: relative;
       background: var(--bg-secondary);
       border: 1px solid rgba(212, 175, 55, 0.2);
       border-radius: 16px;
@@ -1446,6 +1475,10 @@ def build():
       position: relative;
     }}
 
+    .card-image svg {{ width: 100%; height: 100%; display: block; }}
+    .card-read {{ display: inline-block; margin-top: 18px; color: var(--accent-gold-light); text-decoration: none; font-weight: 600; }}
+    .card-read::after {{ content: ''; position: absolute; inset: 0; }}
+    .article-card:focus-within {{ outline: 2px solid var(--accent-cyan); outline-offset: 3px; }}
     .card-image::after {{
       content: '';
       position: absolute;
