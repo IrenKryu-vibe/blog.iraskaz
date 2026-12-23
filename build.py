@@ -16,6 +16,7 @@ POSTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "posts")
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_site")
 COVERS_DIR = Path(__file__).resolve().parent / "assets" / "covers"
 REDIRECTS = {"14-конверсия-в-продажи": "14-konversiya-v-prodazhi"}
+SITE_URL = "https://blog.iraskaz.ru"
 
 CATALOGS = {
     "traffic": {"name": "Трафик и продажи", "path": "traffic_sales", "channel": "https://t.me/IraSkaZ_present"},
@@ -152,7 +153,7 @@ def build():
 
         # Preserve the catalog order for navigation without publishing drafts.
         approved = [name for name in sorted(os.listdir(POSTS_DIR), reverse=True)
-                    if re.fullmatch(r"(?:0[1-9]|1[0-4])-[a-z0-9-]+\.md", name)]
+                    if re.fullmatch(r"(?:0[1-9]|1[0-9]|2[0-4])-[a-z0-9-]+\.md", name)]
         prepare_covers((name[:-3] for name in approved), OUT_DIR)
         for position, fname in enumerate(approved):
             previous_slug = approved[position - 1][:-3] if position else None
@@ -1402,6 +1403,7 @@ def build():
         print("No posts found!")
 
     # Create category pages
+    sitemap_paths = ["/", *(f"/{post['slug']}.html" for post in posts)]
     for cat_key, cat_data in CATALOGS.items():
         cat_posts = [p for p in posts if p["cat_key"] == cat_key]
         if cat_posts:
@@ -1425,6 +1427,11 @@ def build():
   </article>
 """
 
+            category_intro = (
+                '<p>Практические статьи о том, как привлекать клиентов и доводить заявки до оплаты.</p>'
+                '<p><a class="card-read" href="https://iraskaz.ru/traffic_sales">Клуб «Министерство трафика и продаж»</a></p>'
+                if cat_key == "traffic" else f"<p>Статьи по теме {cat_data['name']}</p>"
+            )
             cat_html = f"""<!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -1712,7 +1719,7 @@ def build():
   <main class="site-main">
     <div class="hero">
       <h1>{cat_data['name']}</h1>
-      <p>Статьи по теме {cat_data['name']}</p>
+      {category_intro}
     </div>
 
     <div class="articles-grid">
@@ -1759,8 +1766,16 @@ def build():
 
             with open(os.path.join(OUT_DIR, f"{cat_data['path']}.html"), "w", encoding="utf-8") as out:
                 out.write(cat_html)
+            sitemap_paths.append(f"/{cat_data['path']}.html")
             print(f"Created: {cat_data['path']}.html")
 
+    urls = "\n".join(f"  <url><loc>{SITE_URL}{path}</loc></url>" for path in dict.fromkeys(sitemap_paths))
+    (Path(OUT_DIR) / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f'{urls}\n</urlset>\n', encoding="utf-8",
+    )
+    (Path(OUT_DIR) / "robots.txt").write_text(f"User-agent: *\nSitemap: {SITE_URL}/sitemap.xml\n", encoding="utf-8")
     print("\nBuild completed successfully!")
 
 if __name__ == "__main__":
