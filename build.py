@@ -86,7 +86,8 @@ def build():
         print(f"Files in posts directory: {os.listdir(POSTS_DIR)}")
 
         for fname in sorted(os.listdir(POSTS_DIR), reverse=True):
-            if not fname.endswith(".md"):
+            # Only the explicitly approved 01-11 article series is public.
+            if not re.fullmatch(r"(?:0[1-9]|1[01])-[a-z0-9-]+\.md", fname):
                 continue
 
             slug = fname[:-3]
