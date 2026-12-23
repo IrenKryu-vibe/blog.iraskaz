@@ -1,4 +1,8 @@
 _site/
+# Only the approved article series is tracked for publication.
+/posts/*
+!/posts/0[1-9]-*.md
+!/posts/1[01]-*.md
 _dzen/
 __pycache__/
 .env
