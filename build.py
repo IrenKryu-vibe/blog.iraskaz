@@ -207,6 +207,9 @@ def build():
                         body += (f"\n\n[mir-mer-format]: {MIR_MER_CTA}\n"
                                  f"[mir-mer-book]: {book_link}\n")
                     html_body = markdown.markdown(body, extensions=["extra", "tables", "toc"])
+                    html_body = html_body.replace(
+                        "<table>", '<div class="article-table" role="region" aria-label="Таблица" tabindex="0"><table>'
+                    ).replace("</table>", "</table></div>")
 
                     cover_url = f"/assets/covers/{slug}.jpg"
 
@@ -567,7 +570,7 @@ def build():
 
     @media (max-width: 900px) {{
       .article-container {{
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }}
 
       .article-sidebar {{
@@ -622,6 +625,9 @@ def build():
     .article-body p {{
       margin-bottom: 24px;
     }}
+
+    .article-table {{ overflow-x: auto; }}
+    .article-table th, .article-table td {{ padding: .35rem .6rem; vertical-align: top; }}
 
     .article-body h2 {{
       font-family: var(--font-heading);
