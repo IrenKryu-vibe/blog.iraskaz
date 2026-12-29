@@ -1,0 +1,67 @@
+:root {
+  color-scheme: light;
+  --paper: #faf8f5;
+  --sand: #f2ece1;
+  --ink: #1e2221;
+  --slate: #5c6360;
+  --malachite: #0f6b5b;
+  --night: #0b2b26;
+  --turquoise: #2ec4b6;
+  --gold: #c89d3c;
+  --title: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
+  font: 100%/1.6 'Golos Text', Inter, system-ui, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body, p, h1, h2 { margin: 0; }
+h1, h2 { font-family: var(--title); font-weight: 600; line-height: 1.08; color: var(--malachite); }
+h1 { font-size: clamp(2rem, 5.6vw, 4.75rem); max-width: 19ch; }
+h2 { font-size: clamp(1.55rem, 3vw, 2.3rem); }
+a { color: var(--malachite); text-underline-offset: .22em; }
+a:focus-visible { outline: 3px solid var(--malachite); outline-offset: 4px; }
+.shell { width: min(70rem, calc(100% - 2 * clamp(1rem, 4vw, 3rem))); margin-inline: auto; }
+.masthead { background: var(--night); color: var(--paper); border-bottom: 1px solid var(--gold); }
+.masthead-inner { min-height: 5.25rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.masthead img { width: clamp(8rem, 18vw, 11rem); max-width: 48%; height: auto; display: block; }
+.masthead p, .footnote { font-size: .83rem; }
+.masthead p { text-align: end; }
+.separator { color: var(--gold); padding-inline: .25em; }
+.cover { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2rem; margin-block: clamp(1.6rem, 5vw, 4.5rem); padding: clamp(1.4rem, 5vw, 4.5rem); border: 1px solid var(--gold); }
+.eyebrow { color: var(--malachite); font-size: .76rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; margin-bottom: .8rem; }
+.lede { color: var(--slate); font-size: clamp(1rem, 2.1vw, 1.25rem); margin-top: 1rem; }
+.dial { position: relative; width: clamp(7rem, 18vw, 14rem); aspect-ratio: 1; border: 1px solid var(--gold); border-radius: 50%; display: grid; place-items: center; color: var(--malachite); }
+.dial::before, .dial::after { content: ''; position: absolute; inset: 12%; border: 1px solid currentColor; border-radius: 50%; }
+.dial::after { inset: 24%; }
+.dial span { width: 1px; height: 112%; background: currentColor; transform: rotate(36deg); }
+.contents { list-style: none; padding: 0; margin: 1rem 0 0; border-block: 1px solid var(--gold); }
+.contents li + li { border-top: 1px solid #ded7c9; }
+.lesson-link { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(.8rem, 3vw, 2rem); padding: 1.35rem .75rem; color: var(--ink); text-decoration: none; }
+a.lesson-link:hover { background: var(--sand); }
+.lesson-link strong, .lesson-link small { display: block; }
+.lesson-link small { color: var(--slate); }
+.folio { font: 600 2rem/1 var(--title); color: var(--malachite); }
+.link-label { color: var(--malachite); font-weight: 700; font-size: .875rem; text-decoration: underline; text-underline-offset: .22em; }
+.return { margin-block: 1rem clamp(.5rem, 2vw, 1.5rem); }
+.return a { display: inline-flex; align-items: center; min-height: 44px; }
+.lesson-heading { border-inline-start: 1px solid var(--gold); padding-inline-start: clamp(1rem, 3vw, 2.25rem); margin-bottom: clamp(1.6rem, 4vw, 3rem); }
+.lesson-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); align-items: start; gap: clamp(1rem, 3vw, 2rem); }
+.video-slot { background: var(--night); color: var(--paper); width: 100%; min-height: 16rem; aspect-ratio: 16 / 9; padding: 1.4rem; display: grid; justify-items: center; align-content: center; gap: 1rem; text-align: center; }
+.video-slot h2 { color: inherit; }
+.video-slot p { margin-top: .35rem; font-size: .87rem; }
+.video-slot .dial { width: clamp(3.5rem, 7vw, 6rem); color: var(--turquoise); }
+.margin-note { background: var(--sand); border-top: 1px solid var(--gold); padding: clamp(1.15rem, 3vw, 2rem); }
+.margin-note h2 + p, .margin-note p + p { margin-top: .85rem; }
+.footnote { border-top: 1px solid var(--gold); color: var(--slate); margin-block: clamp(2.5rem, 6vw, 5rem) 0; padding-block: 1rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem 1.2rem; }
+
+@media (max-width: 48rem) {
+  .lesson-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 34rem) {
+  .cover { grid-template-columns: 1fr; }
+  .cover .dial { display: none; }
+  .lesson-link { grid-template-columns: auto minmax(0, 1fr); }
+  .link-label { grid-column: 2; }
+}
