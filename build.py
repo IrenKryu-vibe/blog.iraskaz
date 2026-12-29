@@ -17,8 +17,16 @@ OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_site")
 COVERS_DIR = Path(__file__).resolve().parent / "assets" / "covers"
 REDIRECTS = {"14-конверсия-в-продажи": "14-konversiya-v-prodazhi"}
 SITE_URL = "https://blog.iraskaz.ru"
+MIR_MER_CTA = "https://t.me/m/sF-OTtKHNThi"
+MIR_MER_POSTS = {
+    "25-mir-mer-tochka-sborki.md",
+    "26-mir-mer-tretya-storona.md",
+    "27-mir-mer-kniga-i-sostoyanie.md",
+    "28-mir-mer-kniga-i-tri-formata.md",
+}
 
 CATALOGS = {
+    "mir-mer": {"name": "Мир Мер", "path": "book_mir_mer", "channel": MIR_MER_CTA},
     "traffic": {"name": "Трафик и продажи", "path": "traffic_sales", "channel": "https://t.me/IraSkaZ_present"},
     "neural": {"name": "Нейросети", "path": "lichny-brend", "channel": "https://t.me/IraSkaZ_present"},
     "mentoring": {"name": "Менторство", "path": "lichny-brend", "channel": "https://t.me/IraSkaZ_present"},
@@ -153,7 +161,7 @@ def build():
 
         # Preserve the catalog order for navigation without publishing drafts.
         approved = [name for name in sorted(os.listdir(POSTS_DIR), reverse=True)
-                    if re.fullmatch(r"(?:0[1-9]|1[0-9]|2[0-4])-[a-z0-9-]+\.md", name)]
+                    if name in MIR_MER_POSTS or re.fullmatch(r"(?:0[1-9]|1[0-9]|2[0-4])-[a-z0-9-]+\.md", name)]
         prepare_covers((name[:-3] for name in approved), OUT_DIR)
         for position, fname in enumerate(approved):
             previous_slug = approved[position - 1][:-3] if position else None
@@ -182,6 +190,8 @@ def build():
                             "Ирина подскажет подходящий формат и актуальные условия.\n\n",
                             body,
                         )
+                    if cat_key == "mir-mer":
+                        body += f"\n\n[mir-mer-format]: {MIR_MER_CTA}\n"
                     html_body = markdown.markdown(body, extensions=["extra", "tables", "toc"])
 
                     cover_url = f"/assets/covers/{slug}.jpg"
@@ -191,6 +201,10 @@ def build():
                         sidebar_cta = """<h3>Трафик и продажи</h3>
         <p>Узнайте подробнее о форматах работы</p>
         <a href="https://iraskaz.ru/traffic_sales" class="cta-button">Трафик и продажи</a>"""
+                    elif cat_key == "mir-mer":
+                        sidebar_cta = f"""<h3>Мир Мер</h3>
+        <p>Книга Ирины Крюковой, рабочие материалы и уроки. Один из форматов включает личную сессию.</p>
+        <a href="{MIR_MER_CTA}" class="cta-button">Уточнить условия у Ирины</a>"""
                     else:
                         sidebar_cta = f"""<h3>Состояние и состоятельность</h3>
         <p>Пройдите тест или выберите настрой «Состояние и состоятельность»</p>
