@@ -18,11 +18,22 @@ COVERS_DIR = Path(__file__).resolve().parent / "assets" / "covers"
 REDIRECTS = {"14-конверсия-в-продажи": "14-konversiya-v-prodazhi"}
 SITE_URL = "https://blog.iraskaz.ru"
 MIR_MER_CTA = "https://t.me/m/sF-OTtKHNThi"
+MIR_MER_BOOK = "https://iraskaz.ru/book_mir_mer"
 MIR_MER_POSTS = {
     "25-mir-mer-tochka-sborki.md",
     "26-mir-mer-tretya-storona.md",
     "27-mir-mer-kniga-i-sostoyanie.md",
     "28-mir-mer-kniga-i-tri-formata.md",
+    "29-kak-ponyat-chego-ya-hochu.md",
+    "30-kak-sformulirovat-zhelanie.md",
+    "31-pochemu-zhelaniya-ne-sbyvayutsya.md",
+    "32-dnevnik-zhelaniy.md",
+    "33-kak-ispolnit-zhelanie.md",
+    "34-kak-skazat-net-bez-viny.md",
+    "35-kak-prinyat-reshenie.md",
+    "36-kak-nayti-prednaznachenie.md",
+    "37-kak-radovatsya-zhizni.md",
+    "38-kak-dovodit-dela-do-konca.md",
 }
 
 CATALOGS = {
@@ -191,7 +202,10 @@ def build():
                             body,
                         )
                     if cat_key == "mir-mer":
-                        body += f"\n\n[mir-mer-format]: {MIR_MER_CTA}\n"
+                        book_link = (f"{MIR_MER_BOOK}?utm_source=blog&amp;utm_medium=referral"
+                                     f"&amp;utm_campaign=mir_mer&amp;utm_content={slug}")
+                        body += (f"\n\n[mir-mer-format]: {MIR_MER_CTA}\n"
+                                 f"[mir-mer-book]: {book_link}\n")
                     html_body = markdown.markdown(body, extensions=["extra", "tables", "toc"])
 
                     cover_url = f"/assets/covers/{slug}.jpg"
@@ -204,7 +218,8 @@ def build():
                     elif cat_key == "mir-mer":
                         sidebar_cta = f"""<h3>Мир Мер</h3>
         <p>Книга Ирины Крюковой, рабочие материалы и уроки. Один из форматов включает личную сессию.</p>
-        <a href="{MIR_MER_CTA}" class="cta-button">Уточнить условия у Ирины</a>"""
+        <a href="{book_link}" class="cta-button">Книга и три тарифа</a>
+        <a href="{MIR_MER_CTA}" class="cta-button">Написать Ирине в Telegram</a>"""
                     else:
                         sidebar_cta = f"""<h3>Состояние и состоятельность</h3>
         <p>Пройдите тест или выберите настрой «Состояние и состоятельность»</p>
@@ -261,6 +276,13 @@ def build():
 </div>
 """
 
+                    article_schema = json.dumps({
+                        "@context": "https://schema.org", "@type": "Article",
+                        "headline": meta["title"], "description": meta["description"],
+                        "datePublished": meta["date"], "image": SITE_URL + cover_url,
+                        "mainEntityOfPage": f"{SITE_URL}/{slug}.html", "inLanguage": "ru",
+                        "publisher": {"@type": "Organization", "name": "IraSkaZ", "url": SITE_URL},
+                    }, ensure_ascii=False).replace("<", "\\u003c") if cat_key == "mir-mer" else ""
                     page = f"""<!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -276,6 +298,7 @@ def build():
   <meta name="twitter:card" content="summary_large_image">
   <meta name="author" content="Крюкова Ирина Сергеевна">
   <link rel="canonical" href="https://blog.iraskaz.ru/{slug}.html">
+  {f'<script type="application/ld+json">{article_schema}</script>' if article_schema else ''}
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
